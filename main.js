@@ -105,6 +105,11 @@ app.whenReady().then(() => {
     const r = await dialog.showOpenDialog(win, { filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
     if (r.canceled) return null; return fs.readFileSync(r.filePaths[0], 'utf8');
   }));
+  ipcMain.handle('save-file', wrap(async (name, content) => {
+    const r = await dialog.showSaveDialog(win, { defaultPath: name });
+    if (r.canceled) return false; fs.writeFileSync(r.filePath, content); return r.filePath;
+  }));
+  ipcMain.handle('discord', wrap(async (id, track) => require('./src/discord.cjs').setPresence(String(id || '').trim(), track)));
   ipcMain.handle('open-external', wrap(async (u) => { if (/^https:\/\//.test(u)) await shell.openExternal(u); return true; }));
   ipcMain.handle('store:get', wrap(async () => readStore()));
   ipcMain.handle('store:set', wrap(async (data) => { fs.writeFileSync(storePath(), JSON.stringify(data)); return true; }));
