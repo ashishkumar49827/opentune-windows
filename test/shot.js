@@ -1,21 +1,21 @@
-// Dev helper: launches the app offscreen, searches, opens settings, saves screenshots. Run: xvfb-run electron test/shot.js
+// Dev helper: launches the app offscreen and saves screenshots to /tmp. Run: xvfb-run electron --no-sandbox test/shot.js
 const { app, BrowserWindow } = require('electron');
-const path = require('path'); const fs = require('fs');
-process.argv.push('--no-sandbox');
-app.commandLine.appendSwitch('no-sandbox');
+const fs = require('fs');
 require('../main.js');
 app.whenReady().then(async () => {
-  await new Promise((r) => setTimeout(r, 2500));
   const w = BrowserWindow.getAllWindows()[0];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const shot = async (n) => fs.writeFileSync(`/tmp/${n}.png`, (await w.webContents.capturePage()).toPNG());
   const js = (c) => w.webContents.executeJavaScript(c);
-  await shot('home');
+  const errs = []; w.webContents.on('console-message', (_e, lvl, msg) => { if (lvl >= 2) errs.push(msg); });
+  await wait(5000); await shot('home');
   await js(`document.querySelector('[data-page=search]').click()`);
-  await js(`document.getElementById('q').value='arijit singh'; doSearchHook=1`).catch(()=>{});
-  await js(`document.getElementById('q').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))`);
-  await new Promise((r) => setTimeout(r, 4000)); await shot('search');
-  await js(`document.querySelector('[data-page=settings]').click()`);
-  await new Promise((r) => setTimeout(r, 500)); await shot('settings');
-  console.log('errors?', await js(`document.getElementById('status').textContent`));
+  await js(`document.getElementById('q').value='arijit singh'; document.getElementById('q').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))`);
+  await wait(3500);
+  await js(`document.querySelector('#stabs [data-t=album]').click()`); await wait(3500); await shot('albums');
+  await js(`document.querySelector('.card').click()`); await wait(3500); await shot('album');
+  await js(`document.querySelector('.song [data-a=m]').click()`); await wait(500); await shot('menu');
+  await js(`document.querySelector('[data-page=settings]').click()`); await wait(500); await shot('settings');
+  console.log('JS ERRORS:', JSON.stringify(errs));
   app.quit();
 });
