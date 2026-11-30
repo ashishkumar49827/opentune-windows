@@ -109,6 +109,7 @@ export async function home() {
   const h = await y.music.getHomeFeed();
   return (h.sections || []).filter((s) => s.contents?.length).map((s) => ({
     title: txt(s.header?.title) || 'For you',
+    kicker: txt(s.header?.strapline) || '',
     items: s.contents.map(mapAny).filter((x) => x.id).slice(0, 20),
   }));
 }
