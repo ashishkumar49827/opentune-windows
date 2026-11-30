@@ -68,6 +68,8 @@ app.whenReady().then(() => {
   ipcMain.handle('stream', wrap(async (id, q) => cachedStream(id, q)));
   ipcMain.handle('prefetch', wrap(async (id, q) => { cachedStream(id, q).catch(() => {}); return true; }));
   ipcMain.handle('searchType', wrap(async (q, t) => (await backend()).searchType(q, t)));
+  ipcMain.handle('explore', wrap(async () => (await backend()).explore()));
+  ipcMain.handle('mood', wrap(async (p) => (await backend()).mood(p)));
   ipcMain.handle('home', wrap(async () => (await backend()).home()));
   ipcMain.handle('album', wrap(async (id) => (await backend()).album(id)));
   ipcMain.handle('playlist', wrap(async (id) => (await backend()).playlist(id)));
