@@ -91,29 +91,30 @@ function discordUpdate(s) {
 async function playAt(i, cross) {
   if (i < 0 || i >= queue.length) return;
   if (cross && S().fade) ghostOut(Math.min(S().fade, 12));
-  const token = ++playToken;
+  const token = ++playToken; loadingFlow = true;
   idx = i; const s = queue[i]; renderQueue(); updateMeta(s);
   status('Load ho raha hai...');
   let url = data.downloads[s.id];
   if (!url) {
     const r = useDirect ? await window.api.streamDirect(s.id, S().audioQuality === 'low' ? 'low' : 'best') : await window.api.stream(s.id, S().audioQuality === 'low' ? 'low' : 'best');
     if (token !== playToken) return;
-    if (!r.ok) { status(r.error.slice(0, 200)); return; }
+    if (!r.ok) { loadingFlow = false; status(r.error.slice(0, 200)); return; }
     url = r.data.url;
   }
   ensureGraph(); if (ctx.state === 'suspended') ctx.resume();
   audio.src = url; applyAudio();
-  loadingFlow = true; let ok = false, perr = '';
-  try { await audio.play(); ok = true; status(''); } catch (e) { perr = 'proxy play: ' + e.message; }
+  let ok = false, perr = '';
+  const tryPlay = async () => { for (let k = 0; k < 3; k++) { try { await audio.play(); return ''; } catch (e) { if (e.name !== 'AbortError' || token !== playToken) return e.message; await new Promise((r) => setTimeout(r, 300)); } } return 'interrupted 3x'; };
+  { const e1 = await tryPlay(); if (token !== playToken) return; if (!e1) { ok = true; status(''); } else perr = 'proxy play: ' + e1; }
   if (!ok && token === playToken) {
     status('Proxy se nahi chala, direct try kar raha hoon...');
     const d = await window.api.streamDirect(s.id, QUAL());
     if (token === playToken && d.ok) {
       audio.src = d.data.url;
-      try { await audio.play(); ok = true; useDirect = true; status(''); } catch (e2) { perr += ' | direct(' + d.data.via + ') play: ' + e2.message; }
+      { const e2 = await tryPlay(); if (token !== playToken) return; if (!e2) { ok = true; useDirect = true; status(''); } else perr += ' | direct(' + d.data.via + ') play: ' + e2; }
     } else if (!d.ok) perr += ' | direct: ' + d.error;
   }
-  loadingFlow = false;
+  if (token === playToken) loadingFlow = false;
   if (!ok && token === playToken) { status('Play nahi hua. Details dekho.'); diagnose(perr); }
   data.stats.plays[s.id] = (data.stats.plays[s.id] || 0) + 1;
   { const days = (data.stats.days = data.stats.days || []); const t = new Date().toDateString(); if (!days.includes(t)) { days.push(t); if (days.length > 400) days.shift(); } }
@@ -464,7 +465,7 @@ function renderSettings(el) {
     ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
   </div>
   <div class="setgroup"><h4>About</h4>
-    ${row('OpenTune Windows 0.7.1', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
+    ${row('OpenTune Windows 0.7.2', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
@@ -497,7 +498,7 @@ function renderSettingsKeepScroll() { const c = $('content'), y = c.scrollTop; r
 
 // ---------- wiring ----------
 document.querySelectorAll('#nav button').forEach((b) => (b.onclick = () => go(b.dataset.page)));
-$('play').onclick = () => { if (idx < 0 && queue.length) playAt(0); else (audio.paused ? audio.play() : audio.pause()); };
+$('play').onclick = () => { if (loadingFlow) return; if (idx < 0 && queue.length) playAt(0); else (audio.paused ? audio.play() : audio.pause()); };
 $('next').onclick = () => playAt(nextIndex());
 $('prev').onclick = () => (audio.currentTime > 3 ? (audio.currentTime = 0) : playAt(idx - 1));
 function openLib(tab) { go('library'); setTimeout(() => { const b = document.querySelector('#content .chips [data-t=' + tab + ']'); if (b) b.click(); }, 50); }
@@ -526,7 +527,7 @@ function diagnose(extra) {
   (async () => {
     const song = queue[idx] ? queue[idx].title + ' (' + queue[idx].id + ')' : '';
     const pd = queue[idx] ? await window.api.proxyDiag(queue[idx].id) : null;
-    const full = `OpenTune 0.7.1 | ${song}\n${pd && pd.ok ? pd.data : 'proxy info nahi mila'}\n${extra || ''}`;
+    const full = `OpenTune 0.7.2 | ${song}\n${pd && pd.ok ? pd.data : 'proxy info nahi mila'}\n${extra || ''}`;
     modal(`<b>Playback error</b><pre style="white-space:pre-wrap;user-select:text;font-size:12px;max-width:380px">${esc(full)}</pre><button class="chip on" id="cpy">Copy</button>`, (b) => { b.querySelector('#cpy').onclick = () => { navigator.clipboard.writeText(full); toast('Copy ho gaya'); }; });
     diagBusy = false;
   })();
