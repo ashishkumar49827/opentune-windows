@@ -1,6 +1,6 @@
 {
   "name": "opentune-windows",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Windows desktop music player inspired by OpenTune (YouTube Music client). Electron + youtubei.js.",
   "main": "main.js",
   "license": "GPL-3.0-or-later",
@@ -28,6 +28,7 @@
       "LICENSE",
       "package.json"
     ],
+    "extraResources": [{ "from": "bin/yt-dlp.exe", "to": "yt-dlp.exe" }],
     "win": {
       "target": [
         "nsis",
