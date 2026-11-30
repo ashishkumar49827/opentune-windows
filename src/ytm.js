@@ -1,6 +1,6 @@
 // YouTube Music backend: search, stream URL, lyrics. Uses youtubei.js (InnerTube).
 // Same idea as the Android OpenTune app, which also talks to YouTube Music InnerTube.
-import { Innertube, UniversalCache } from 'youtubei.js';
+import { Innertube, UniversalCache, Parser, YTNodes } from 'youtubei.js';
 import { execFile } from 'node:child_process';
 
 let ytPromise = null;
@@ -60,6 +60,27 @@ export async function home() {
     title: txt(s.header?.title) || 'For you',
     items: s.contents.map(mapAny).filter((x) => x.id).slice(0, 20),
   }));
+}
+
+function shelves(parsed) {
+  const secs = parsed.contents_memo?.getType(YTNodes.MusicCarouselShelf) || [];
+  return secs.filter((s) => s.contents?.length).map((s) => ({
+    title: txt(s.header?.title) || '',
+    items: s.contents.map((it) => (it.button_text ? { kind: 'mood', id: JSON.stringify(it.endpoint?.payload || {}), title: it.button_text, sub: '', thumb: '' } : mapAny(it))).filter((x) => x.id).slice(0, 40),
+  })).filter((s) => s.items.length && !/episodes/i.test(s.title));
+}
+
+export async function explore() {
+  const y = await yt();
+  const r = await y.actions.execute('/browse', { browseId: 'FEmusic_explore', client: 'YTMUSIC' });
+  return shelves(Parser.parseResponse(r.data));
+}
+
+export async function mood(payloadJson) {
+  const y = await yt();
+  const ep = JSON.parse(payloadJson);
+  const r = await y.actions.execute('/browse', { browseId: ep.browseId, params: ep.params, client: 'YTMUSIC' });
+  return shelves(Parser.parseResponse(r.data));
 }
 
 export async function album(id) {
