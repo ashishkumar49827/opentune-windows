@@ -30,19 +30,19 @@ const UAS = {
 };
 async function openUpstream(id, q, range) {
   const excl = [];
-  let lastErr = 'no source';
+  const errs = [];
   for (let n = 0; n < 5; n++) {
     let info;
     try { info = n === 0 ? await cachedStream(id, q) : await (await backend()).streamUrl(id, q, excl); }
-    catch (e) { lastErr = e.message; break; }
+    catch (e) { errs.push(e.message); break; }
     try {
       const r = await fetch(info.url, { headers: { 'User-Agent': UAS[info.via] || WEB_UA, Range: range || 'bytes=0-', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/' } });
       if (r.ok || r.status === 206) return { r, info };
-      lastErr = info.via + ' HTTP ' + r.status;
-    } catch (e) { lastErr = info.via + ' ' + e.message; }
+      errs.push(info.via + ' HTTP ' + r.status);
+    } catch (e) { errs.push(info.via + ' ' + e.message); }
     excl.push(info.via); urlCache.delete(id + q);
   }
-  throw new Error(lastErr);
+  throw new Error(errs.join(' | ') || 'no source');
 }
 function startProxy() {
   return new Promise((resolve) => {
