@@ -22,6 +22,7 @@ function cachedStream(id, quality = 'best') {
 const http = require('node:http');
 const { Readable } = require('node:stream');
 let proxyPort = 0;
+const proxyLog = new Map();
 const WEB_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 const UAS = {
   ANDROID_VR: 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
@@ -49,9 +50,14 @@ function startProxy() {
     const srv = http.createServer(async (req, res) => {
       const u = new URL(req.url, 'http://x');
       res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Headers', 'Range'); res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length');
+      if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
       if (u.pathname !== '/s') { res.writeHead(404); return res.end(); }
+      const pid = u.searchParams.get('id');
       try {
-        const { r } = await openUpstream(u.searchParams.get('id'), u.searchParams.get('q') || 'best', req.headers.range);
+        proxyLog.set(pid, 'proxy reached, fetching sources...');
+        const { r, info } = await openUpstream(pid, u.searchParams.get('q') || 'best', req.headers.range);
+        proxyLog.set(pid, 'proxy ok via ' + info.via + ' HTTP ' + r.status + ' ' + (r.headers.get('content-type') || ''));
         const h = { 'Accept-Ranges': 'bytes', 'Content-Type': (r.headers.get('content-type') || 'audio/mp4') };
         for (const k of ['content-length', 'content-range']) if (r.headers.get(k)) h[k] = r.headers.get(k);
         res.writeHead(r.status, h);
@@ -59,7 +65,7 @@ function startProxy() {
         res.on('close', () => body.destroy());
         body.on('error', () => res.destroy());
         body.pipe(res);
-      } catch (e) { res.writeHead(502); res.end(String(e.message)); }
+      } catch (e) { proxyLog.set(pid, 'ERROR: ' + e.message); res.writeHead(502); res.end(String(e.message)); }
     });
     srv.listen(0, '127.0.0.1', () => { proxyPort = srv.address().port; resolve(); });
   });
@@ -120,6 +126,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('search', wrap(async (q) => (await backend()).search(q)));
   ipcMain.handle('suggest', wrap(async (q) => (await backend()).suggestions(q)));
   ipcMain.handle('stream', wrap(async (id, q) => { const info = await cachedStream(id, q); return { url: `http://127.0.0.1:${proxyPort}/s?id=${encodeURIComponent(id)}&q=${q === 'low' ? 'low' : 'best'}`, via: info.via, mime: info.mime }; }));
+  ipcMain.handle('stream-direct', wrap(async (id, q) => { const i = await cachedStream(id, q); return { url: i.url, via: i.via, mime: i.mime }; }));
+  ipcMain.handle('proxy-diag', wrap(async (id) => `proxy port ${proxyPort}; ${proxyLog.get(id) || 'proxy was never called for this song'}`));
   ipcMain.handle('prefetch', wrap(async (id, q) => { cachedStream(id, q).catch(() => {}); return true; }));
   ipcMain.handle('searchType', wrap(async (q, t) => (await backend()).searchType(q, t)));
   ipcMain.handle('auth:start', wrap(async () => {
