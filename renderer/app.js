@@ -494,7 +494,11 @@ $('cover').onclick = $('ptitle').onclick = () => $('full').classList.toggle('hid
 audio.onplay = () => { $('play').textContent = '⏸'; if (queue[idx]) discordUpdate(queue[idx]); };
 audio.onpause = () => { $('play').textContent = '▶'; if (S().discordOn && S().discordId) window.api.discord(S().discordId, null); };
 audio.onended = () => { const n = nextIndex(); if (n >= queue.length) return; playAt(n); };
-audio.onerror = () => status('Audio chal nahi paya. Next try karo.');
+audio.onerror = async () => {
+  status('Audio chal nahi paya. Check ho raha hai...');
+  try { const r = await fetch(audio.src, { headers: { Range: 'bytes=0-1' } }); if (r.ok) { status('Audio chal nahi paya (link mila par format load nahi hua). Dusra gaana try karo.'); return; } status('Stream error: ' + (await r.text()).slice(0, 220)); }
+  catch (e) { status('Audio error: ' + e.message); }
+};
 let lastT = 0;
 function fadeIn() { if (!graphReady || !S().fade) return; gain.gain.cancelScheduledValues(0); gain.gain.setValueAtTime(0.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(S().normalize ? 1.4 : 1, ctx.currentTime + Math.min(S().fade, 6)); }
 audio.ontimeupdate = () => {
