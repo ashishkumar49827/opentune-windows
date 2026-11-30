@@ -7,7 +7,7 @@ const status = (m) => { $('status').textContent = m || ''; };
 
 // ---------- persistent data + settings ----------
 const DEFAULTS = {
-  theme: 'dark', accent: '#d0bcff', dynamicColor: true, fontSize: 14, showQueue: false,
+  theme: 'dark', accent: '#ef4f4f', dynamicColor: true, fontSize: 14, showQueue: false,
   normalize: false, skipSilence: false, tempo: 1, pitchLock: true, autoRelated: true,
   rememberQueue: true, volume: 1, audioQuality: 'high', eqOn: false, eq: [0, 0, 0, 0, 0], fade: 0, discordOn: false, discordId: '', lang: 'en', region: 'IN', saveHistory: true, mediaKeys: true, lyricsAuto: true,
 };
@@ -15,9 +15,10 @@ let data = { settings: { ...DEFAULTS }, liked: [], history: [], playlists: {}, d
 async function load() {
   const r = await window.api.storeGet();
   if (r.ok && r.data && r.data.settings) data = { ...data, ...r.data, settings: { ...DEFAULTS, ...r.data.settings } };
+  if (!data.settings.uiv2) { data.settings.uiv2 = true; data.settings.accent = '#ef4f4f'; if (data.settings.theme === 'black') data.settings.theme = 'dark'; }
 }
 let saveT;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => window.api.storeSet(data), 400); }
+function save() { clearTimeout(saveT); saveT = setTimeout(() => window.api.storeSet(data), 400); if (typeof renderSide === 'function' && document.getElementById('sidepl')) renderSide(); }
 const S = () => data.settings;
 
 function applyTheme(accentOverride) {
@@ -61,12 +62,16 @@ setInterval(() => {
 let queue = [], idx = -1, lrc = [], shuffle = false, repeat = 'off';
 const liked = () => new Set(data.liked.map((s) => s.id));
 
+function qrow(s, i) {
+  const d = document.createElement('div'); d.className = 'qr' + (i === idx ? ' now' : '');
+  d.innerHTML = `<img src="${esc(s.thumb || '')}"><div class="t"><b>${esc(s.title)}</b><span>${esc(s.artist)}</span>${i === idx ? '<span class="np">Now playing</span>' : ''}</div><small>${s.duration ? fmt(s.duration) : ''}</small>`;
+  d.onclick = () => playAt(i); return d;
+}
 function renderQueue() {
-  $('queue').innerHTML = '';
-  queue.forEach((s, i) => {
-    const li = document.createElement('li'); li.textContent = `${s.title} - ${s.artist}`;
-    if (i === idx) li.className = 'now'; li.onclick = () => playAt(i); $('queue').appendChild(li);
-  });
+  $('queue').innerHTML = ''; $('fq').innerHTML = '';
+  const up = Math.max(0, queue.length - idx - 1);
+  $('fq').insertAdjacentHTML('beforeend', `<div class="hint" style="margin:0 6px 10px">Now Playing + ${up} Up Next</div>`);
+  queue.forEach((s, i) => { $('queue').appendChild(qrow(s, i)); $('fq').appendChild(qrow(s, i)); });
   if (S().rememberQueue) { data.queue = queue; data.idx = idx; save(); }
 }
 
@@ -124,7 +129,7 @@ async function playAt(i, cross) {
 }
 function updateMeta(s) {
   $('ptitle').textContent = s.title; $('partist').textContent = s.artist; $('cover').src = s.thumb || ''; $('bigcover').src = s.thumb || '';
-  $('bigmeta').innerHTML = `<h2>${esc(s.title)}</h2><div class="hint">${esc(s.artist)}</div>`;
+  $('bigmeta').innerHTML = `<h2>${esc(s.title)}</h2><div class="hint">${esc(s.artist)}</div>`; $('qual').textContent = S().audioQuality === 'low' ? 'Data saver quality' : 'Good Quality';
   $('like').textContent = liked().has(s.id) ? '♥' : '♡'; $('like').className = liked().has(s.id) ? 'on' : '';
 }
 async function autoQueue(s) {
@@ -288,29 +293,28 @@ const pages = {
   async home(el) {
     const hr = new Date().getHours(); const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const days = (data.stats.days = data.stats.days || []); let streak = 0; { const d = new Date(); const has = (x) => days.includes(x.toDateString()); if (!has(d)) d.setDate(d.getDate() - 1); while (has(d)) { streak++; d.setDate(d.getDate() - 1); } }
-    el.innerHTML = `<div class="hdr"><h1>${greet}</h1><div class="btns"><button class="rb" id="hgear" title="Settings">⚙</button><button class="rb" id="hprof" title="Account">👤</button></div></div>${streak ? `<div class="streak">🔥 ${streak}-day streak</div>` : ''}`;
-    $('hgear').onclick = () => go('settings');
+    el.innerHTML = `<div class="hdr"><div><h1>${greet}</h1>${streak ? `<div class="streak">🔥 ${streak}-day streak</div>` : ''}</div><div class="btns"><div class="sp">🔍<input id="hsearch" placeholder="Search" autocomplete="off"></div><button class="rb" id="hprof" title="Account">👤</button></div></div>`;
+    $('hsearch').onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) { const q = e.target.value; go('search'); $('q').value = q; doSearch(q); } };
     $('hprof').onclick = () => modal(`<b>Account</b><div class="row" data-m="in" style="cursor:pointer">👤 Sign in (YouTube Music, beta)</div><div class="row" data-m="set" style="cursor:pointer">⚙ Settings</div>`, (b, close) => { b.querySelectorAll('[data-m]').forEach((r) => (r.onclick = () => { close(); go('settings'); })); });
     const known = new Map(); [...data.history, ...data.liked, ...Object.values(data.playlists).flat()].forEach((s) => known.set(s.id, s));
     const top = Object.entries(data.stats.plays).sort((a, b) => b[1] - a[1]).map(([id]) => known.get(id)).filter(Boolean);
-    const dial = [...top, ...data.history.filter((s) => !top.includes(s))].slice(0, 9);
+    const dial = [...top, ...data.history.filter((s) => !top.includes(s))].slice(0, 8);
     if (dial.length) {
-      el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Speed dial</h2></div><div class="sd" id="sd"></div>');
+      el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Speed dial</h2><button class="seeall" id="sdall">See all ›</button></div><div class="sd" id="sd"></div>');
       dial.forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b>`; d.onclick = () => playList(dial, i); $('sd').appendChild(d); });
+      $('sdall').onclick = () => openLib('history');
     }
-    const quick = ['Arijit Singh', 'Punjabi hits', 'Bhojpuri songs', 'Lofi hindi', 'Old Bollywood', 'Trending India'];
-    el.insertAdjacentHTML('beforeend', '<div class="chips">' + quick.map((q) => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('') + '</div>');
-    el.querySelectorAll('.chip').forEach((b) => (b.onclick = () => { go('search'); $('q').value = b.dataset.q; doSearch(b.dataset.q); }));
     if (data.history.length) {
-      const qs = data.history.slice(0, 16);
-      el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Quick picks</h2></div><div class="qp" id="qp"></div>');
-      for (let g = 0; g < qs.length; g += 4) { const col = document.createElement('div'); qs.slice(g, g + 4).forEach((s, k) => col.appendChild(songRow(s, qs, g + k, {}))); $('qp').appendChild(col); }
+      const qs = data.history.slice(0, 8);
+      el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Quick picks</h2><button class="seeall" id="qpall" title="History">🕘</button></div><div class="qp" id="qp"></div>');
+      qs.forEach((s, k) => $('qp').appendChild(songRow(s, qs, k, {})));
+      $('qpall').onclick = () => openLib('history');
     }
     el.insertAdjacentHTML('beforeend', '<div id="feed"><p class="hint">Aapke liye music load ho raha hai...</p></div>');
     const r = await window.api.home(); if (current !== 'home') return;
     const feed = $('feed'); feed.innerHTML = '';
     if (!r.ok || !r.data.length) { feed.innerHTML = '<p class="hint">Home feed abhi nahi mila. Search try karo.</p>'; return; }
-    r.data.forEach((s) => { feed.insertAdjacentHTML('beforeend', `<div class="sec"><h2>${esc(s.title)}</h2></div>`); const sh = grid(s.items); sh.className = 'shelf'; feed.appendChild(sh); });
+    r.data.forEach((s) => { feed.insertAdjacentHTML('beforeend', `<div class="sec"><h2>${esc(s.title)}</h2></div>${s.kicker ? `<div class="kick">${esc(s.kicker)}</div>` : ''}`); const sh = grid(s.items); sh.className = 'shelf'; feed.appendChild(sh); });
   },
   search(el) {
     el.innerHTML = '<div class="searchbar"><input id="q" placeholder="Gaana, artist, album ya playlist search karo..." autocomplete="off"><div id="sugg"></div></div><div class="chips" id="stabs" style="margin-top:12px">' + ['song:Songs', 'album:Albums', 'artist:Artists', 'playlist:Playlists'].map((t) => { const [k, n] = t.split(':'); return `<button class="chip ${lastSearch.type === k ? 'on' : ''}" data-t="${k}">${n}</button>`; }).join('') + '</div><div id="results"></div>';
@@ -460,7 +464,7 @@ function renderSettings(el) {
     ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
   </div>
   <div class="setgroup"><h4>About</h4>
-    ${row('OpenTune Windows 0.6.3', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
+    ${row('OpenTune Windows 0.7.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
@@ -496,6 +500,17 @@ document.querySelectorAll('#nav button').forEach((b) => (b.onclick = () => go(b.
 $('play').onclick = () => { if (idx < 0 && queue.length) playAt(0); else (audio.paused ? audio.play() : audio.pause()); };
 $('next').onclick = () => playAt(nextIndex());
 $('prev').onclick = () => (audio.currentTime > 3 ? (audio.currentTime = 0) : playAt(idx - 1));
+function openLib(tab) { go('library'); setTimeout(() => { const b = document.querySelector('#content .chips [data-t=' + tab + ']'); if (b) b.click(); }, 50); }
+function renderSide() {
+  const b = $('sidepl'); if (!b) return; b.innerHTML = '';
+  const add = (label, fn) => { const x = document.createElement('button'); x.textContent = label; x.onclick = fn; b.appendChild(x); };
+  add('♥ Liked Songs', () => openLib('liked'));
+  Object.keys(data.playlists).forEach((n) => add('☰ ' + n, () => openLib('playlists')));
+}
+$('qbtn').onclick = () => { S().showQueue = !S().showQueue; save(); applyTheme(); };
+$('mute').onclick = () => { audio.muted = !audio.muted; $('mute').textContent = audio.muted ? '🔇' : '🔊'; };
+$('tabq').onclick = () => { $('fq').style.display = ''; $('lyrics').style.display = 'none'; $('tabq').classList.add('on'); $('tabl').classList.remove('on'); };
+$('tabl').onclick = () => { $('fq').style.display = 'none'; $('lyrics').style.display = ''; $('tabl').classList.add('on'); $('tabq').classList.remove('on'); };
 $('shuffle').onclick = () => { shuffle = !shuffle; $('shuffle').className = shuffle ? 'on' : ''; };
 $('repeat').onclick = () => { repeat = { off: 'all', all: 'one', one: 'off' }[repeat]; $('repeat').className = repeat === 'off' ? '' : 'on'; $('repeat').textContent = repeat === 'one' ? '🔂' : '🔁'; };
 $('like').onclick = () => { if (queue[idx]) toggleLike(queue[idx]); };
@@ -511,7 +526,7 @@ function diagnose(extra) {
   (async () => {
     const song = queue[idx] ? queue[idx].title + ' (' + queue[idx].id + ')' : '';
     const pd = queue[idx] ? await window.api.proxyDiag(queue[idx].id) : null;
-    const full = `OpenTune 0.6.3 | ${song}\n${pd && pd.ok ? pd.data : 'proxy info nahi mila'}\n${extra || ''}`;
+    const full = `OpenTune 0.7.0 | ${song}\n${pd && pd.ok ? pd.data : 'proxy info nahi mila'}\n${extra || ''}`;
     modal(`<b>Playback error</b><pre style="white-space:pre-wrap;user-select:text;font-size:12px;max-width:380px">${esc(full)}</pre><button class="chip on" id="cpy">Copy</button>`, (b) => { b.querySelector('#cpy').onclick = () => { navigator.clipboard.writeText(full); toast('Copy ho gaya'); }; });
     diagBusy = false;
   })();
@@ -526,7 +541,7 @@ audio.ontimeupdate = () => {
     const n = nextIndex(); if (n < queue.length) { crossToken = playToken; playAt(n, true); }
   }
   $('cur').textContent = fmt(audio.currentTime); $('dur').textContent = fmt(audio.duration || 0);
-  $('seek').value = audio.duration ? (audio.currentTime / audio.duration) * 1000 : 0;
+  $('seek').value = audio.duration ? (audio.currentTime / audio.duration) * 1000 : 0; $('seek').style.setProperty('--p', (audio.duration ? (audio.currentTime / audio.duration) * 100 : 0) + '%');
   if (lrc.length) { let k = -1; lrc.forEach((l, i) => { if (l.t <= audio.currentTime) k = i; });
     document.querySelectorAll('#lyrics div').forEach((d, i) => { const on = i === k; if (on !== d.classList.contains('on')) { d.classList.toggle('on', on); if (on) d.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }); }
 };
@@ -544,7 +559,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 (async function init() {
-  await load(); applyTheme(); applyAudio();
+  await load(); applyTheme(); applyAudio(); renderSide();
   if (S().rememberQueue && data.queue.length) { queue = data.queue; idx = data.idx; renderQueue(); if (queue[idx]) { updateMeta(queue[idx]); window.api.prefetch(queue[idx].id); } }
   go('home');
 })();
