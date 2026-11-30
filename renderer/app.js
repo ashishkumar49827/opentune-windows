@@ -9,7 +9,7 @@ const status = (m) => { $('status').textContent = m || ''; };
 const DEFAULTS = {
   theme: 'dark', accent: '#d0bcff', dynamicColor: true, fontSize: 14, showQueue: false,
   normalize: false, skipSilence: false, tempo: 1, pitchLock: true, autoRelated: true,
-  rememberQueue: true, volume: 1, audioQuality: 'high', eqOn: false, eq: [0, 0, 0, 0, 0], fade: 0, lang: 'en', region: 'IN', saveHistory: true, mediaKeys: true, lyricsAuto: true,
+  rememberQueue: true, volume: 1, audioQuality: 'high', eqOn: false, eq: [0, 0, 0, 0, 0], fade: 0, discordOn: false, discordId: '', lang: 'en', region: 'IN', saveHistory: true, mediaKeys: true, lyricsAuto: true,
 };
 let data = { settings: { ...DEFAULTS }, liked: [], history: [], playlists: {}, downloads: {}, stats: { plays: {}, seconds: 0, artists: {} }, queue: [], idx: -1 };
 async function load() {
@@ -71,8 +71,21 @@ function renderQueue() {
 }
 
 let playToken = 0;
-async function playAt(i) {
+let crossToken = -1;
+function ghostOut(secs) {
+  if (audio.paused || !audio.src || !audio.currentTime) return;
+  const g = new Audio(audio.src); g.currentTime = audio.currentTime; g.volume = audio.volume;
+  const v0 = audio.volume, t0 = Date.now();
+  g.play().catch(() => {});
+  const iv = setInterval(() => { const k = (Date.now() - t0) / (secs * 1000); if (k >= 1) { clearInterval(iv); g.pause(); g.src = ''; } else g.volume = Math.max(0, v0 * (1 - k)); }, 80);
+}
+function discordUpdate(s) {
+  if (!S().discordOn || !S().discordId) return;
+  window.api.discord(S().discordId, s ? { title: s.title, artist: s.artist, startedAt: Date.now() - Math.floor(audio.currentTime * 1000) } : null);
+}
+async function playAt(i, cross) {
   if (i < 0 || i >= queue.length) return;
+  if (cross && S().fade) ghostOut(Math.min(S().fade, 12));
   const token = ++playToken;
   idx = i; const s = queue[i]; renderQueue(); updateMeta(s);
   status('Load ho raha hai...');
@@ -88,7 +101,7 @@ async function playAt(i) {
   try { await audio.play(); status(''); } catch (e) { status('Play error: ' + e.message); }
   data.stats.plays[s.id] = (data.stats.plays[s.id] || 0) + 1;
   s.artist.split(', ').filter(Boolean).forEach((n) => (data.stats.artists[n] = (data.stats.artists[n] || 0) + 1));
-  fadeIn();
+  fadeIn(); discordUpdate(s);
   if (S().saveHistory) { data.history = [s, ...data.history.filter((x) => x.id !== s.id)].slice(0, 200); save(); }
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, artwork: s.thumb ? [{ src: s.thumb }] : [] });
   if (S().lyricsAuto) loadLyrics(s);
@@ -315,13 +328,34 @@ function statsView(box) {
 }
 function playlistsView(box) {
   const names = Object.keys(data.playlists);
-  box.innerHTML = `<div class="row"><input type="text" id="npl2" placeholder="Nayi playlist ka naam"><button class="chip on" id="mk2">＋ Banao</button></div>`;
+  box.innerHTML = `<div class="row"><input type="text" id="npl2" placeholder="Nayi playlist ka naam"><button class="chip on" id="mk2">＋ Banao</button></div>
+  <div class="row"><input type="text" id="ytpl" placeholder="YouTube / YouTube Music playlist ka link ya ID"><button class="chip on" id="ytimp">Import</button><button class="chip" id="fimp">File se import</button></div>`;
+  box.querySelector('#ytimp').onclick = async () => {
+    const raw = box.querySelector('#ytpl').value.trim(); if (!raw) return toast('Playlist ka link daalo');
+    const m = raw.match(/[?&]list=([\w-]+)/); const id = m ? m[1] : raw;
+    if (!/^[\w-]{10,}$/.test(id)) return toast('Ye link sahi nahi lag raha');
+    toast('Import ho raha hai...');
+    const r = await window.api.playlist(id); if (!r.ok) return toast('Import fail: ' + r.error.slice(0, 80));
+    if (!r.data.songs.length) return toast('Is playlist me gaane nahi mile (private ho sakti hai)');
+    let name = r.data.title || 'Imported'; while (data.playlists[name]) name += ' (2)';
+    data.playlists[name] = r.data.songs; save(); toast(r.data.songs.length + ' gaane import hue'); playlistsView(box);
+  };
+  box.querySelector('#fimp').onclick = async () => {
+    const r = await window.api.restore(); if (!r.ok || !r.data) return;
+    try { const d = JSON.parse(r.data); if (!d.opentunePlaylist || !Array.isArray(d.songs)) throw 0; let name = d.name || 'Imported'; while (data.playlists[name]) name += ' (2)';
+      data.playlists[name] = d.songs.filter((s) => s && s.id && s.title).map((s) => ({ id: s.id, title: s.title, artist: s.artist || '', thumb: s.thumb || '', duration: s.duration })); save(); toast('Playlist import ho gayi'); playlistsView(box); }
+    catch { toast('Ye playlist file sahi nahi hai'); }
+  };
   box.querySelector('#mk2').onclick = () => { const n = box.querySelector('#npl2').value.trim(); if (n && !data.playlists[n]) { data.playlists[n] = []; save(); playlistsView(box); } };
   names.forEach((n) => {
-    const d = document.createElement('div'); d.innerHTML = `<h2 style="font-size:17px">${esc(n)} <small class="hint">${data.playlists[n].length} gaane</small> <button class="chip" data-a="p">▶</button> <button class="chip" data-a="r">Rename</button> <button class="chip" data-a="d">Delete</button></h2>`;
+    const d = document.createElement('div'); d.innerHTML = `<h2 style="font-size:17px">${esc(n)} <small class="hint">${data.playlists[n].length} gaane</small> <button class="chip" data-a="p">▶</button> <button class="chip" data-a="x">Export</button> <button class="chip" data-a="r">Rename</button> <button class="chip" data-a="d">Delete</button></h2>`;
     const inner = document.createElement('div'); list(inner, data.playlists[n], { remove: (s) => { data.playlists[n] = data.playlists[n].filter((x) => x.id !== s.id); save(); playlistsView(box); } });
     d.appendChild(inner); box.appendChild(d);
     d.querySelector('[data-a=p]').onclick = () => data.playlists[n].length && playList(data.playlists[n], 0);
+    d.querySelector('[data-a=x]').onclick = async () => {
+      const r = await window.api.saveFile(n.replace(/[^\w -]/g, '_') + '.opentune-playlist.json', JSON.stringify({ opentunePlaylist: 1, name: n, songs: data.playlists[n], links: data.playlists[n].map((s) => 'https://music.youtube.com/watch?v=' + s.id) }, null, 1));
+      toast(r.ok && r.data ? 'Playlist export ho gayi' : 'Export cancel');
+    };
     d.querySelector('[data-a=d]').onclick = () => { delete data.playlists[n]; save(); playlistsView(box); };
     d.querySelector('[data-a=r]').onclick = () => modal(`<b>Naya naam</b><div class="row"><input type="text" id="rn" value="${esc(n)}"><button class="chip on" id="rk">OK</button></div>`, (b, close) => {
       b.querySelector('#rk').onclick = () => { const nn = b.querySelector('#rn').value.trim(); if (nn && !data.playlists[nn]) { data.playlists[nn] = data.playlists[n]; delete data.playlists[n]; save(); close(); playlistsView(box); } }; });
@@ -375,7 +409,7 @@ function renderSettings(el) {
     ${row('Keep pitch when changing tempo', '', sw('pitchLock'))}
     ${row('Equalizer', 'On karke 5 bands set karo', sw('eqOn'))}
     ${bands.map((b, i) => row(b, S().eq[i] + ' dB', `<input type="range" min="-12" max="12" step="1" data-eq="${i}" value="${S().eq[i]}">`)).join('')}
-    ${row('Fade between songs', S().fade ? S().fade + ' sec fade out and fade in' : 'Off', `<input type="range" min="0" max="12" step="1" data-k="fade" value="${S().fade}">`)}
+    ${row('Crossfade', S().fade ? S().fade + ' sec: purana gaana fade out, naya fade in, ek saath' : 'Off', `<input type="range" min="0" max="12" step="1" data-k="fade" value="${S().fade}">`)}
     ${row('Auto queue', 'Queue khatam hone par milte-julte gaane jode', sw('autoRelated'))}
     ${row('Lyrics', 'Gaana chalte hi lyrics dhoondhe', sw('lyricsAuto'))}
     ${row('Media keys', 'Keyboard ke play/next/prev keys (restart ke baad)', sw('mediaKeys'))}
@@ -392,16 +426,19 @@ function renderSettings(el) {
   <div class="setgroup"><h4>Privacy and storage</h4>
     ${row('Save listening history', '', sw('saveHistory'))}
     ${row('Remember queue', 'App band karke kholo to queue wahi mile', sw('rememberQueue'))}
+    ${row('Discord Rich Presence', 'Discord me dikhao ki kya sun rahe ho. Discord app khula hona chahiye.', '<input type="checkbox" data-k="discordOn"' + (S().discordOn ? ' checked' : '') + '>')}
+    ${row('Discord Application ID', 'discord.com/developers/applications me free app banao (naam: OpenTune), uska Application ID yahan daalo', `<input type="text" data-k="discordId" value="${esc(S().discordId)}" placeholder="Application ID">`)}
     ${row('Clear history', data.history.length + ' gaane', '<button class="chip" id="clrh">Clear</button>')}
     ${row('Clear cache', 'Stream links aur image cache hataye', '<button class="chip" id="clrc">Clear</button>')}
     ${row('Backup', 'Likes, playlists, history, settings ek file me save karo', '<button class="chip" id="bk">Backup</button>')}
     ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
   </div>
   <div class="setgroup"><h4>About</h4>
-    ${row('OpenTune Windows 0.4.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
+    ${row('OpenTune Windows 0.5.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
+    if (k === 'discordOn' || k === 'discordId') { if (S().discordOn && S().discordId && queue[idx] && !audio.paused) discordUpdate(queue[idx]); else window.api.discord(S().discordId, null); }
     if (k === 'lang' || k === 'region') window.api.setLocale(S().lang, S().region);
     save(); applyTheme(); applyAudio(); if (k === 'fontSize' || k === 'tempo' || k === 'fade') renderSettingsKeepScroll();
   }));
@@ -439,8 +476,8 @@ $('like').onclick = () => { if (queue[idx]) toggleLike(queue[idx]); };
 $('lyricsbtn').onclick = () => $('full').classList.toggle('hidden');
 $('closefull').onclick = () => $('full').classList.add('hidden');
 $('cover').onclick = $('ptitle').onclick = () => $('full').classList.toggle('hidden');
-audio.onplay = () => ($('play').textContent = '⏸');
-audio.onpause = () => ($('play').textContent = '▶');
+audio.onplay = () => { $('play').textContent = '⏸'; if (queue[idx]) discordUpdate(queue[idx]); };
+audio.onpause = () => { $('play').textContent = '▶'; if (S().discordOn && S().discordId) window.api.discord(S().discordId, null); };
 audio.onended = () => { const n = nextIndex(); if (n >= queue.length) return; playAt(n); };
 audio.onerror = () => status('Audio chal nahi paya. Next try karo.');
 let lastT = 0;
@@ -448,8 +485,8 @@ function fadeIn() { if (!graphReady || !S().fade) return; gain.gain.cancelSchedu
 audio.ontimeupdate = () => {
   if (audio.currentTime > lastT && audio.currentTime - lastT < 2) data.stats.seconds += audio.currentTime - lastT;
   lastT = audio.currentTime;
-  if (graphReady && S().fade && audio.duration && audio.duration - audio.currentTime < S().fade && audio.duration - audio.currentTime > 0.2) {
-    gain.gain.setTargetAtTime(0.0001, ctx.currentTime, Math.max(0.3, S().fade / 4));
+  if (S().fade && audio.duration && repeat !== 'one' && crossToken !== playToken && audio.duration - audio.currentTime <= S().fade && audio.duration - audio.currentTime > 0.3) {
+    const n = nextIndex(); if (n < queue.length) { crossToken = playToken; playAt(n, true); }
   }
   $('cur').textContent = fmt(audio.currentTime); $('dur').textContent = fmt(audio.duration || 0);
   $('seek').value = audio.duration ? (audio.currentTime / audio.duration) * 1000 : 0;
