@@ -71,7 +71,7 @@ function renderQueue() {
 }
 
 let playToken = 0;
-let crossToken = -1;
+let crossToken = -1, loadingFlow = false, useDirect = false;
 function ghostOut(secs) {
   if (audio.paused || !audio.src || !audio.currentTime) return;
   const g = new Audio(audio.src); g.currentTime = audio.currentTime; g.volume = audio.volume;
@@ -91,14 +91,25 @@ async function playAt(i, cross) {
   status('Load ho raha hai...');
   let url = data.downloads[s.id];
   if (!url) {
-    const r = await window.api.stream(s.id, S().audioQuality === 'low' ? 'low' : 'best');
+    const r = useDirect ? await window.api.streamDirect(s.id, S().audioQuality === 'low' ? 'low' : 'best') : await window.api.stream(s.id, S().audioQuality === 'low' ? 'low' : 'best');
     if (token !== playToken) return;
     if (!r.ok) { status(r.error.slice(0, 200)); return; }
     url = r.data.url;
   }
   ensureGraph(); if (ctx.state === 'suspended') ctx.resume();
   audio.src = url; applyAudio();
-  try { await audio.play(); status(''); } catch (e) { status('Play error: ' + e.message); if (token === playToken) diagnose(); }
+  loadingFlow = true; let ok = false, perr = '';
+  try { await audio.play(); ok = true; status(''); } catch (e) { perr = 'proxy play: ' + e.message; }
+  if (!ok && token === playToken) {
+    status('Proxy se nahi chala, direct try kar raha hoon...');
+    const d = await window.api.streamDirect(s.id, QUAL());
+    if (token === playToken && d.ok) {
+      audio.src = d.data.url;
+      try { await audio.play(); ok = true; useDirect = true; status(''); } catch (e2) { perr += ' | direct(' + d.data.via + ') play: ' + e2.message; }
+    } else if (!d.ok) perr += ' | direct: ' + d.error;
+  }
+  loadingFlow = false;
+  if (!ok && token === playToken) { status('Play nahi hua. Details dekho.'); diagnose(perr); }
   data.stats.plays[s.id] = (data.stats.plays[s.id] || 0) + 1;
   { const days = (data.stats.days = data.stats.days || []); const t = new Date().toDateString(); if (!days.includes(t)) { days.push(t); if (days.length > 400) days.shift(); } }
   s.artist.split(', ').filter(Boolean).forEach((n) => (data.stats.artists[n] = (data.stats.artists[n] || 0) + 1));
@@ -449,7 +460,7 @@ function renderSettings(el) {
     ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
   </div>
   <div class="setgroup"><h4>About</h4>
-    ${row('OpenTune Windows 0.6.2', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
+    ${row('OpenTune Windows 0.6.3', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
@@ -494,21 +505,18 @@ $('cover').onclick = $('ptitle').onclick = () => $('full').classList.toggle('hid
 audio.onplay = () => { $('play').textContent = '⏸'; if (queue[idx]) discordUpdate(queue[idx]); };
 audio.onpause = () => { $('play').textContent = '▶'; if (S().discordOn && S().discordId) window.api.discord(S().discordId, null); };
 audio.onended = () => { const n = nextIndex(); if (n >= queue.length) return; playAt(n); };
-function diagnose() {
-  if (!audio.src || diagBusy) return; diagBusy = true;
+let diagBusy = false;
+function diagnose(extra) {
+  if (diagBusy) return; diagBusy = true;
   (async () => {
-    let msg;
-    try { const r = await fetch(audio.src, { headers: { Range: 'bytes=0-1' } }); msg = r.ok ? 'Stream link mil gaya (HTTP ' + r.status + ', ' + (r.headers.get('content-type') || '?') + ') par player ne load nahi kiya.' : 'Stream nahi mila: ' + (await r.text()); }
-    catch (e) { msg = 'Proxy tak nahi pahuncha: ' + e.message; }
     const song = queue[idx] ? queue[idx].title + ' (' + queue[idx].id + ')' : '';
-    const full = `OpenTune ${'0.6.2'} | ${song}\n${msg}`;
-    status('Play nahi hua. Details dekho.');
+    const pd = queue[idx] ? await window.api.proxyDiag(queue[idx].id) : null;
+    const full = `OpenTune 0.6.3 | ${song}\n${pd && pd.ok ? pd.data : 'proxy info nahi mila'}\n${extra || ''}`;
     modal(`<b>Playback error</b><pre style="white-space:pre-wrap;user-select:text;font-size:12px;max-width:380px">${esc(full)}</pre><button class="chip on" id="cpy">Copy</button>`, (b) => { b.querySelector('#cpy').onclick = () => { navigator.clipboard.writeText(full); toast('Copy ho gaya'); }; });
     diagBusy = false;
   })();
 }
-let diagBusy = false;
-audio.onerror = diagnose;
+audio.onerror = () => { if (!loadingFlow) status('Audio me error aaya. Agla gaana try karo.'); };
 let lastT = 0;
 function fadeIn() { if (!graphReady || !S().fade) return; gain.gain.cancelScheduledValues(0); gain.gain.setValueAtTime(0.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(S().normalize ? 1.4 : 1, ctx.currentTime + Math.min(S().fade, 6)); }
 audio.ontimeupdate = () => {
