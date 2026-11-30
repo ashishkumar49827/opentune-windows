@@ -1,4 +1,6 @@
-// OpenTune Windows renderer: Material 3 style UI, player, settings. GPL-3.0-or-later.
+// Moxilist (OpenTune Windows) renderer: Material 3 style UI, player, settings. GPL-3.0-or-later.
+import qrcode from './qr.js';
+const UPI_ID = 'ashishbaxb576@upi', UPI_URL = 'upi://pay?pa=ashishbaxb576@upi&pn=Ashish%20Kumar';
 const $ = (id) => document.getElementById(id);
 const audio = $('audio');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -70,8 +72,8 @@ function qrow(s, i) {
 function renderQueue() {
   $('queue').innerHTML = ''; $('fq').innerHTML = '';
   const up = Math.max(0, queue.length - idx - 1);
-  $('fq').insertAdjacentHTML('beforeend', `<div class="hint" style="margin:0 6px 10px">Now Playing + ${up} Up Next</div>`);
-  queue.forEach((s, i) => { $('queue').appendChild(qrow(s, i)); $('fq').appendChild(qrow(s, i)); });
+  
+  queue.forEach((s, i) => { $('queue').appendChild(qrow(s, i)); if (i > idx || idx < 0) $('fq').appendChild(qrow(s, i)); });
   if (S().rememberQueue) { data.queue = queue; data.idx = idx; save(); }
 }
 
@@ -130,7 +132,7 @@ async function playAt(i, cross) {
 }
 function updateMeta(s) {
   $('ptitle').textContent = s.title; $('partist').textContent = s.artist; $('cover').src = s.thumb || ''; $('bigcover').src = s.thumb || '';
-  $('bigmeta').innerHTML = `<h2>${esc(s.title)}</h2><div class="hint">${esc(s.artist)}</div>`; $('qual').textContent = S().audioQuality === 'low' ? 'Data saver quality' : 'Good Quality';
+  $('ftitle').textContent = s.title; $('fartist').textContent = s.artist; $('qual').textContent = S().audioQuality === 'low' ? 'Data saver' : 'HD • Good Quality 146 kbps'; $('flike').textContent = liked().has(s.id) ? '♥' : '♡';
   $('like').textContent = liked().has(s.id) ? '♥' : '♡'; $('like').className = liked().has(s.id) ? 'on' : '';
 }
 async function autoQueue(s) {
@@ -169,6 +171,7 @@ async function loadLyrics(s) {
   lrc = []; $('lyrics').textContent = '-';
   const r = await window.api.lyrics(s.title, s.artist);
   if (!r.ok || !r.data) { $('lyrics').textContent = 'Lyrics nahi mile'; return; }
+  $('lyl').textContent = r.data.synced ? 'LYRICS • SYNCED' : 'LYRICS';
   if (r.data.synced) { lrc = parseLrc(r.data.synced); $('lyrics').innerHTML = lrc.map((l, i) => `<div data-i="${i}">${esc(l.x) || '&nbsp;'}</div>`).join(''); }
   else $('lyrics').textContent = r.data.plain || 'Lyrics nahi mile';
 }
@@ -294,17 +297,36 @@ const pages = {
   async home(el) {
     const hr = new Date().getHours(); const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const days = (data.stats.days = data.stats.days || []); let streak = 0; { const d = new Date(); const has = (x) => days.includes(x.toDateString()); if (!has(d)) d.setDate(d.getDate() - 1); while (has(d)) { streak++; d.setDate(d.getDate() - 1); } }
-    el.innerHTML = `<div class="hdr"><div><h1>${greet}</h1>${streak ? `<div class="streak">🔥 ${streak}-day streak</div>` : ''}</div><div class="btns"><div class="sp">🔍<input id="hsearch" placeholder="Search" autocomplete="off"></div><button class="rb" id="hprof" title="Account">👤</button></div></div>`;
+    el.innerHTML = `<div class="hdr"><div><h1>${greet}</h1><div class="hint sub1">Let's get you back to what you were listening to ${streak ? ` · 🔥 ${streak}-day streak` : ''}</div></div><div class="btns"><div class="sp">🔍<input id="hsearch" placeholder="Search songs, artists, albums" autocomplete="off"></div><button class="rb av" id="hprof" title="Account">👤</button></div></div>`;
     $('hsearch').onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) { const q = e.target.value; go('search'); $('q').value = q; doSearch(q); } };
     $('hprof').onclick = () => modal(`<b>Account</b><div class="row" data-m="in" style="cursor:pointer">👤 Sign in (YouTube Music, beta)</div><div class="row" data-m="set" style="cursor:pointer">⚙ Settings</div>`, (b, close) => { b.querySelectorAll('[data-m]').forEach((r) => (r.onclick = () => { close(); go('settings'); })); });
     const known = new Map(); [...data.history, ...data.liked, ...Object.values(data.playlists).flat()].forEach((s) => known.set(s.id, s));
     const top = Object.entries(data.stats.plays).sort((a, b) => b[1] - a[1]).map(([id]) => known.get(id)).filter(Boolean);
-    const dial = [...top, ...data.history.filter((s) => !top.includes(s))].slice(0, 8);
-    if (dial.length) {
-      el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Speed dial</h2><button class="seeall" id="sdall">See all ›</button></div><div class="sd" id="sd"></div>');
-      dial.forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b>`; d.onclick = () => playList(dial, i); $('sd').appendChild(d); });
-      $('sdall').onclick = () => openLib('history');
-    }
+    const pool = [...top, ...data.history.filter((s) => !top.includes(s))];
+    const pc = (s) => (data.stats.plays[s.id] ? data.stats.plays[s.id] + ' plays' : s.artist);
+    if (pool.length) {
+      const f = pool[0];
+      el.insertAdjacentHTML('beforeend', `<div class="hgrid"><div class="hl"><img class="feat" id="feat" src="${esc(f.thumb)}"><div class="sec"><h2>Speed dial</h2><button class="seeall" id="sdall">See all</button></div><div id="sdl"></div></div>
+        <div class="hr"><div class="banner"><div><div class="kk">FEATURED TRACK</div><h2>${esc(f.title)}</h2><div class="hint">${esc(f.artist)}</div></div><div class="bb"><button class="pbtn" id="fpl">▶ Play</button><button class="sbtn" id="fsv"></button></div></div>
+        <div class="tl" id="tl"></div><div class="sec"><h2>Recently played</h2><button class="seeall" id="rpall">See all</button></div><div class="rp" id="rp"></div></div></div>`);
+      $('feat').onclick = $('fpl').onclick = () => playList(pool, 0);
+      const sv = () => ($('fsv').textContent = liked().has(f.id) ? '♥ Saved' : '🔖 Save');
+      sv(); $('fsv').onclick = () => { toggleLike(f); sv(); };
+      $('sdall').onclick = $('rpall').onclick = () => openLib('history');
+      const sdl = pool.slice(0, 5);
+      sdl.forEach((s, i) => {
+        const d = document.createElement('div'); d.className = 'sdr';
+        d.innerHTML = `<span class="rk">${i + 1}.</span><img src="${esc(s.thumb)}"><div class="t"><b>${esc(s.title)}</b><span>${esc(s.artist)}</span></div><small>${esc(data.stats.plays[s.id] ? data.stats.plays[s.id] + ' plays' : '')}</small><button class="hb">${liked().has(s.id) ? '♥' : '♡'}</button>`;
+        d.onclick = () => playList(pool, i);
+        d.querySelector('.hb').onclick = (e) => { e.stopPropagation(); toggleLike(s); e.target.textContent = liked().has(s.id) ? '♥' : '♡'; e.target.classList.toggle('on', liked().has(s.id)); };
+        $('sdl').appendChild(d);
+      });
+      pool.slice(1, 11).forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b><small>${esc(pc(s))}</small>`; d.onclick = () => playList(pool, i + 1); $('tl').appendChild(d); });
+      const rec = data.history.slice(0, 8);
+      rec.forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small>`; d.onclick = () => playList(rec, i); $('rp').appendChild(d); });
+    } else el.insertAdjacentHTML('beforeend', '<p class="hint">Gaane sunoge to yaha Speed dial, Featured track aur Recently played dikhenge.</p>');
+    el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Your Genres</h2></div><div class="chips" id="gen">' + ['Pop', 'Hip Hop', 'Electronic', 'R&B', 'Chill', 'Indie', 'Punjabi', 'Bollywood', 'Bhojpuri'].map((q) => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('') + '</div>');
+    $('gen').querySelectorAll('.chip').forEach((b) => (b.onclick = () => { go('search'); $('q').value = b.dataset.q + ' songs'; doSearch(b.dataset.q + ' songs'); }));
     if (data.history.length) {
       const qs = data.history.slice(0, 8);
       el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Quick picks</h2><button class="seeall" id="qpall" title="History">🕘</button></div><div class="qp" id="qp"></div>');
@@ -406,7 +428,7 @@ async function doSearch(q) {
   if (lastSearch.type === 'song') r.data.slice(0, 3).forEach((s) => window.api.prefetch(s.id, QUAL()));
 }
 let current = 'home';
-function go(p) { current = p; if (p !== 'detail') lastPage = p; document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === p)); pages[p]($('page')); $('content').scrollTop = 0; }
+function go(p) { current = p; if (p !== 'detail') lastPage = p; document.querySelectorAll('#side [data-page]').forEach((b) => b.classList.toggle('on', b.dataset.page === p)); pages[p]($('page')); $('content').scrollTop = 0; }
 
 // ---------- sleep timer ----------
 let sleepT = null, sleepEnd = 0;
@@ -458,14 +480,24 @@ function renderSettings(el) {
     ${row('Save listening history', '', sw('saveHistory'))}
     ${row('Remember queue', 'App band karke kholo to queue wahi mile', sw('rememberQueue'))}
     ${row('Discord Rich Presence', 'Discord me dikhao ki kya sun rahe ho. Discord app khula hona chahiye.', '<input type="checkbox" data-k="discordOn"' + (S().discordOn ? ' checked' : '') + '>')}
-    ${row('Discord Application ID', 'discord.com/developers/applications me free app banao (naam: OpenTune), uska Application ID yahan daalo', `<input type="text" data-k="discordId" value="${esc(S().discordId)}" placeholder="Application ID">`)}
+    ${row('Discord Application ID', 'discord.com/developers/applications me free app banao (naam: Moxilist), uska Application ID yahan daalo', `<input type="text" data-k="discordId" value="${esc(S().discordId)}" placeholder="Application ID">`)}
     ${row('Clear history', data.history.length + ' gaane', '<button class="chip" id="clrh">Clear</button>')}
     ${row('Clear cache', 'Stream links aur image cache hataye', '<button class="chip" id="clrc">Clear</button>')}
     ${row('Backup', 'Likes, playlists, history, settings ek file me save karo', '<button class="chip" id="bk">Backup</button>')}
     ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
   </div>
+  <div class="setgroup"><h4>Developers</h4>
+    ${row('Ashish Kumar', 'Developer of Moxilist', '<button class="chip" id="gh">GitHub</button><button class="chip" id="ig" style="margin-left:8px">Instagram</button>')}
+    ${row('Based on OpenTune by Arturo254', 'Free, open-source Android app (GPL-3.0). Not affiliated with YouTube or Google.', '<button class="chip" id="gh2">OpenTune</button>')}
+  </div>
+  <div class="setgroup"><h4>Community</h4>
+    ${row('Support Moxilist', 'Gaana pasand aaye to developer ko support karo. UPI ID par tap karke copy karo ya QR scan karo.', '')}
+    <div class="row" id="upirow" style="cursor:pointer"><div>UPI ID<small>${UPI_ID} (tap to copy)</small></div><button class="chip" id="upicopy">Copy</button></div>
+    <div class="row" style="justify-content:center"><canvas id="upiqr" width="220" height="220" style="background:#fff;border-radius:14px"></canvas></div>
+    <div class="row" style="justify-content:center"><small>Scan karke Ashish Kumar ko pay karo (kisi bhi UPI app se)</small></div>
+  </div>
   <div class="setgroup"><h4>About</h4>
-    ${row('OpenTune Windows 0.7.2', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
+    <div class="row"><div>Moxilist 0.8.1<small>GNU GPL v3 · Lyrics from LRCLIB</small></div></div>
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
@@ -492,12 +524,18 @@ function renderSettings(el) {
   $('clrc').onclick = async () => { await window.api.clearCache(); toast('Cache clear ho gaya'); };
   $('bk').onclick = async () => { const r = await window.api.backup(JSON.stringify({ ...data, queue: [], downloads: {}, downloadMeta: {} }, null, 1)); toast(r.ok && r.data ? 'Backup save ho gaya' : 'Backup cancel'); };
   $('rs').onclick = async () => { const r = await window.api.restore(); if (!r.ok || !r.data) return; try { const d = JSON.parse(r.data); data = { ...data, ...d, settings: { ...DEFAULTS, ...d.settings }, downloads: data.downloads, downloadMeta: data.downloadMeta }; save(); applyTheme(); applyAudio(); toast('Restore ho gaya'); renderSettings(el); } catch { toast('Ye backup file sahi nahi hai'); } };
-  $('gh').onclick = () => window.api.openExternal('https://github.com/Arturo254/OpenTune');
+  { const q = qrcode(0, 'M'); q.addData(UPI_URL); q.make(); const n = q.getModuleCount(), cv = $('upiqr'), c = cv.getContext('2d'), m = 4, cs = Math.floor(cv.width / (n + 2 * m)), off = Math.floor((cv.width - cs * n) / 2);
+    c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) c.fillRect(off + k * cs, off + r * cs, cs, cs); }
+  $('upirow').onclick = async () => { try { await navigator.clipboard.writeText(UPI_ID); toast('UPI ID copy ho gayi'); } catch { toast(UPI_ID); } };
+  $('gh').onclick = () => window.api.openExternal('https://github.com/ashishkumar49827/opentune-windows');
+  $('ig').onclick = () => window.api.openExternal('https://www.instagram.com/the_ashish0998');
+  $('gh2').onclick = () => window.api.openExternal('https://github.com/Arturo254/OpenTune');
 }
 function renderSettingsKeepScroll() { const c = $('content'), y = c.scrollTop; renderSettings($('page')); c.scrollTop = y; }
 
 // ---------- wiring ----------
-document.querySelectorAll('#nav button').forEach((b) => (b.onclick = () => go(b.dataset.page)));
+document.querySelectorAll('#side [data-page]').forEach((b) => (b.onclick = () => go(b.dataset.page)));
+$('plbtn').onclick = () => openLib('playlists');
 $('play').onclick = () => { if (loadingFlow) return; if (idx < 0 && queue.length) playAt(0); else (audio.paused ? audio.play() : audio.pause()); };
 $('next').onclick = () => playAt(nextIndex());
 $('prev').onclick = () => (audio.currentTime > 3 ? (audio.currentTime = 0) : playAt(idx - 1));
@@ -508,18 +546,28 @@ function renderSide() {
   add('♥ Liked Songs', () => openLib('liked'));
   Object.keys(data.playlists).forEach((n) => add('☰ ' + n, () => openLib('playlists')));
 }
+$('newpl').onclick = () => modal(`<b>Nayi playlist</b><input id="npn" placeholder="Naam" style="width:100%;margin:10px 0;padding:10px;border-radius:10px;border:0;background:var(--surf2);color:var(--text)"><button class="chip on" id="npk">Banao</button>`, (b, close) => { b.querySelector('#npn').focus(); b.querySelector('#npk').onclick = () => { const n = b.querySelector('#npn').value.trim(); if (!n) return; data.playlists[n] = data.playlists[n] || []; save(); close(); toast('Playlist ban gayi: ' + n); openLib('playlists'); }; });
 $('qbtn').onclick = () => { S().showQueue = !S().showQueue; save(); applyTheme(); };
 $('mute').onclick = () => { audio.muted = !audio.muted; $('mute').textContent = audio.muted ? '🔇' : '🔊'; };
-$('tabq').onclick = () => { $('fq').style.display = ''; $('lyrics').style.display = 'none'; $('tabq').classList.add('on'); $('tabl').classList.remove('on'); };
-$('tabl').onclick = () => { $('fq').style.display = 'none'; $('lyrics').style.display = ''; $('tabl').classList.add('on'); $('tabq').classList.remove('on'); };
+function syncFull() {
+  $('fplay').textContent = audio.paused ? '▶' : '⏸'; $('fshuffle').className = shuffle ? 'on' : ''; $('frepeat').className = repeat === 'off' ? 'on0' : 'on'; $('frepeat').textContent = repeat === 'one' ? '🔂' : '🔁';
+  $('fvol').value = audio.volume; $('fvp').textContent = Math.round(audio.volume * 100) + '%';
+  const pct = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0; $('fseek').value = pct * 10; $('fseek').style.setProperty('--p', pct + '%'); $('fcur').textContent = fmt(audio.currentTime); $('fdur').textContent = fmt(audio.duration || 0);
+}
+$('fplay').onclick = () => $('play').click(); $('fprev').onclick = () => $('prev').click(); $('fnext').onclick = () => $('next').click();
+$('fshuffle').onclick = () => { $('shuffle').click(); syncFull(); }; $('frepeat').onclick = () => { $('repeat').click(); syncFull(); };
+$('flike').onclick = () => $('like').click(); $('fadd').onclick = () => { if (queue[idx]) addToPlaylistDialog(queue[idx]); };
+$('fseek').oninput = (e) => { if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration; };
+$('fvol').oninput = (e) => { $('vol').value = e.target.value; $('vol').oninput({ target: $('vol') }); syncFull(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('full').classList.add('hidden'); });
 $('shuffle').onclick = () => { shuffle = !shuffle; $('shuffle').className = shuffle ? 'on' : ''; };
 $('repeat').onclick = () => { repeat = { off: 'all', all: 'one', one: 'off' }[repeat]; $('repeat').className = repeat === 'off' ? '' : 'on'; $('repeat').textContent = repeat === 'one' ? '🔂' : '🔁'; };
 $('like').onclick = () => { if (queue[idx]) toggleLike(queue[idx]); };
 $('lyricsbtn').onclick = () => $('full').classList.toggle('hidden');
 $('closefull').onclick = () => $('full').classList.add('hidden');
 $('cover').onclick = $('ptitle').onclick = () => $('full').classList.toggle('hidden');
-audio.onplay = () => { $('play').textContent = '⏸'; if (queue[idx]) discordUpdate(queue[idx]); };
-audio.onpause = () => { $('play').textContent = '▶'; if (S().discordOn && S().discordId) window.api.discord(S().discordId, null); };
+audio.onplay = () => { $('play').textContent = '⏸'; syncFull(); if (queue[idx]) discordUpdate(queue[idx]); };
+audio.onpause = () => { $('play').textContent = '▶'; syncFull(); if (S().discordOn && S().discordId) window.api.discord(S().discordId, null); };
 audio.onended = () => { const n = nextIndex(); if (n >= queue.length) return; playAt(n); };
 let diagBusy = false;
 function diagnose(extra) {
@@ -527,7 +575,7 @@ function diagnose(extra) {
   (async () => {
     const song = queue[idx] ? queue[idx].title + ' (' + queue[idx].id + ')' : '';
     const pd = queue[idx] ? await window.api.proxyDiag(queue[idx].id) : null;
-    const full = `OpenTune 0.7.2 | ${song}\n${pd && pd.ok ? pd.data : 'proxy info nahi mila'}\n${extra || ''}`;
+    const full = `Moxilist 0.8.1 | ${song}\n${pd && pd.ok ? pd.data : 'proxy info nahi mila'}\n${extra || ''}`;
     modal(`<b>Playback error</b><pre style="white-space:pre-wrap;user-select:text;font-size:12px;max-width:380px">${esc(full)}</pre><button class="chip on" id="cpy">Copy</button>`, (b) => { b.querySelector('#cpy').onclick = () => { navigator.clipboard.writeText(full); toast('Copy ho gaya'); }; });
     diagBusy = false;
   })();
@@ -542,7 +590,7 @@ audio.ontimeupdate = () => {
     const n = nextIndex(); if (n < queue.length) { crossToken = playToken; playAt(n, true); }
   }
   $('cur').textContent = fmt(audio.currentTime); $('dur').textContent = fmt(audio.duration || 0);
-  $('seek').value = audio.duration ? (audio.currentTime / audio.duration) * 1000 : 0; $('seek').style.setProperty('--p', (audio.duration ? (audio.currentTime / audio.duration) * 100 : 0) + '%');
+  $('seek').value = audio.duration ? (audio.currentTime / audio.duration) * 1000 : 0; if (!$('full').classList.contains('hidden')) syncFull(); $('seek').style.setProperty('--p', (audio.duration ? (audio.currentTime / audio.duration) * 100 : 0) + '%');
   if (lrc.length) { let k = -1; lrc.forEach((l, i) => { if (l.t <= audio.currentTime) k = i; });
     document.querySelectorAll('#lyrics div').forEach((d, i) => { const on = i === k; if (on !== d.classList.contains('on')) { d.classList.toggle('on', on); if (on) d.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }); }
 };
