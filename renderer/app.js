@@ -9,9 +9,9 @@ const status = (m) => { $('status').textContent = m || ''; };
 const DEFAULTS = {
   theme: 'dark', accent: '#d0bcff', dynamicColor: true, fontSize: 14, showQueue: false,
   normalize: false, skipSilence: false, tempo: 1, pitchLock: true, autoRelated: true,
-  rememberQueue: true, volume: 1, audioQuality: 'high', eqOn: false, eq: [0, 0, 0, 0, 0], saveHistory: true, mediaKeys: true, lyricsAuto: true,
+  rememberQueue: true, volume: 1, audioQuality: 'high', eqOn: false, eq: [0, 0, 0, 0, 0], fade: 0, saveHistory: true, mediaKeys: true, lyricsAuto: true,
 };
-let data = { settings: { ...DEFAULTS }, liked: [], history: [], playlists: {}, downloads: {}, queue: [], idx: -1 };
+let data = { settings: { ...DEFAULTS }, liked: [], history: [], playlists: {}, downloads: {}, stats: { plays: {}, seconds: 0, artists: {} }, queue: [], idx: -1 };
 async function load() {
   const r = await window.api.storeGet();
   if (r.ok && r.data && r.data.settings) data = { ...data, ...r.data, settings: { ...DEFAULTS, ...r.data.settings } };
@@ -86,6 +86,9 @@ async function playAt(i) {
   ensureGraph(); if (ctx.state === 'suspended') ctx.resume();
   audio.src = url; applyAudio();
   try { await audio.play(); status(''); } catch (e) { status('Play error: ' + e.message); }
+  data.stats.plays[s.id] = (data.stats.plays[s.id] || 0) + 1;
+  s.artist.split(', ').filter(Boolean).forEach((n) => (data.stats.artists[n] = (data.stats.artists[n] || 0) + 1));
+  fadeIn();
   if (S().saveHistory) { data.history = [s, ...data.history.filter((x) => x.id !== s.id)].slice(0, 200); save(); }
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, artwork: s.thumb ? [{ src: s.thumb }] : [] });
   if (S().lyricsAuto) loadLyrics(s);
@@ -206,8 +209,8 @@ function list(el, items, opts) { items.forEach((s, i) => el.appendChild(songRow(
 
 function card(x) {
   const c = document.createElement('div'); c.className = 'card';
-  c.innerHTML = `<img src="${esc(x.thumb)}" style="${x.kind === 'artist' ? 'border-radius:50%' : ''}"><b>${esc(x.title)}</b><span>${esc(x.sub || x.artist || '')}</span>`;
-  c.onclick = () => { if (x.kind === 'song') { playList([x], 0); autoQueue(x); } else openDetail(x.kind, x.id); };
+  c.innerHTML = x.kind === 'mood' ? `<div style="aspect-ratio:2;border-radius:16px;background:var(--surf2);display:flex;align-items:center;justify-content:center;font-weight:700;padding:8px;text-align:center">${esc(x.title)}</div>` : `<img src="${esc(x.thumb)}" style="${x.kind === 'artist' ? 'border-radius:50%' : ''}">${x.kind === 'mood' ? '' : `<b>${esc(x.title)}</b><span>${esc(x.sub || x.artist || '')}</span>`}`;
+  c.onclick = () => { if (x.kind === 'mood') openMood(x); else if (x.kind === 'song') { playList([x], 0); autoQueue(x); } else openDetail(x.kind, x.id); };
   return c;
 }
 function grid(items) { const g = document.createElement('div'); g.className = 'grid'; items.forEach((x) => g.appendChild(card(x))); return g; }
@@ -234,9 +237,29 @@ async function openDetail(kind, id) {
   }
 }
 
+async function openMood(x) {
+  current = 'detail'; const el = $('page'); el.innerHTML = '<p class="hint">Load ho raha hai...</p>';
+  const r = await window.api.mood(x.id);
+  el.innerHTML = '<button class="chip" id="back">← Wapas</button><h2>' + esc(x.title) + '</h2>'; $('back').onclick = () => go(lastPage);
+  if (!r.ok) { el.insertAdjacentHTML('beforeend', `<p class="hint">Error: ${esc(r.error)}</p>`); return; }
+  r.data.forEach((s) => { el.insertAdjacentHTML('beforeend', `<h2 style="font-size:17px">${esc(s.title)}</h2>`); el.appendChild(grid(s.items)); });
+}
+
 // ---------- pages ----------
 let lastPage = 'home';
 const pages = {
+  async explore(el) {
+    el.innerHTML = '<h2>Explore</h2><p class="hint">Load ho raha hai...</p>';
+    const r = await window.api.explore(); if (current !== 'explore') return;
+    el.innerHTML = '<h2>Explore</h2>';
+    if (!r.ok) { el.insertAdjacentHTML('beforeend', `<p class="hint">Error: ${esc(r.error)}</p>`); return; }
+    r.data.forEach((s) => {
+      el.insertAdjacentHTML('beforeend', `<h2 style="font-size:17px">${esc(s.title)}</h2>`);
+      if (s.items.every((x) => x.kind === 'song')) { const box = document.createElement('div'); el.appendChild(box); list(box, s.items); }
+      else if (s.items[0].kind === 'mood') { const g = grid(s.items); g.style.gridTemplateColumns = 'repeat(auto-fill,minmax(150px,1fr))'; el.appendChild(g); }
+      else el.appendChild(grid(s.items));
+    });
+  },
   async home(el) {
     el.innerHTML = '<h2>Home</h2>';
     const quick = ['Arijit Singh', 'Punjabi hits', 'Bhojpuri songs', 'Lofi hindi', 'Old Bollywood', 'Trending India'];
@@ -264,12 +287,13 @@ const pages = {
     if (lastSearch.q) { q.value = lastSearch.q; renderResults(); }
   },
   library(el) {
-    el.innerHTML = '<h2>Library</h2><div class="chips"><button class="chip on" data-t="liked">Liked</button><button class="chip" data-t="playlists">Playlists</button><button class="chip" data-t="downloads">Downloads</button><button class="chip" data-t="history">History</button><button class="chip" data-t="queue">Queue</button></div><div id="lib"></div>';
+    el.innerHTML = '<h2>Library</h2><div class="chips"><button class="chip on" data-t="liked">Liked</button><button class="chip" data-t="playlists">Playlists</button><button class="chip" data-t="downloads">Downloads</button><button class="chip" data-t="history">History</button><button class="chip" data-t="queue">Queue</button><button class="chip" data-t="stats">Stats</button></div><div id="lib"></div>';
     const show = (t) => { el.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c.dataset.t === t));
       const box = $('lib'); box.innerHTML = '';
       if (t === 'liked') list(box, data.liked);
       else if (t === 'history') list(box, data.history);
       else if (t === 'queue') list(box, queue);
+      else if (t === 'stats') statsView(box);
       else if (t === 'downloads') list(box, Object.keys(data.downloads).map((id) => (data.downloadMeta || {})[id]).filter(Boolean));
       else playlistsView(box); };
     el.querySelectorAll('.chip').forEach((c) => (c.onclick = () => show(c.dataset.t))); show(libTab);
@@ -277,6 +301,17 @@ const pages = {
   settings: renderSettings,
 };
 let libTab = 'liked';
+function statsView(box) {
+  const st = data.stats; const plays = Object.entries(st.plays).sort((a, b) => b[1] - a[1]).slice(0, 15);
+  const meta = {}; [...data.history, ...data.liked, ...queue].forEach((s) => (meta[s.id] = s));
+  const artists = Object.entries(st.artists).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const mins = Math.round(st.seconds / 60);
+  box.innerHTML = `<div class="setgroup"><div class="row"><div>Total listening<small>is app me</small></div><div><b>${mins >= 60 ? Math.floor(mins / 60) + ' ghante ' + (mins % 60) + ' min' : mins + ' min'}</b></div></div>
+    <div class="row"><div>Gaane sune<small>alag-alag</small></div><div><b>${Object.keys(st.plays).length}</b></div></div>
+    <div class="row"><div>Liked gaane</div><div><b>${data.liked.length}</b></div></div></div><h2 style="font-size:17px">Top gaane</h2><div id="topl"></div><h2 style="font-size:17px">Top artists</h2>${artists.map(([n, c]) => `<div class="row"><div>${esc(n)}</div><div>${c} plays</div></div>`).join('') || '<p class="hint">Abhi data nahi hai.</p>'}`;
+  const tl = plays.map(([id]) => meta[id]).filter(Boolean); list($('topl'), tl);
+  if (!tl.length) $('topl').innerHTML = '<p class="hint">Gaane sunoge to yaha dikhenge.</p>';
+}
 function playlistsView(box) {
   const names = Object.keys(data.playlists);
   box.innerHTML = `<div class="row"><input type="text" id="npl2" placeholder="Nayi playlist ka naam"><button class="chip on" id="mk2">＋ Banao</button></div>`;
@@ -339,6 +374,7 @@ function renderSettings(el) {
     ${row('Keep pitch when changing tempo', '', sw('pitchLock'))}
     ${row('Equalizer', 'On karke 5 bands set karo', sw('eqOn'))}
     ${bands.map((b, i) => row(b, S().eq[i] + ' dB', `<input type="range" min="-12" max="12" step="1" data-eq="${i}" value="${S().eq[i]}">`)).join('')}
+    ${row('Fade between songs', S().fade ? S().fade + ' sec fade out and fade in' : 'Off', `<input type="range" min="0" max="12" step="1" data-k="fade" value="${S().fade}">`)}
     ${row('Auto queue', 'Queue khatam hone par milte-julte gaane jode', sw('autoRelated'))}
     ${row('Lyrics', 'Gaana chalte hi lyrics dhoondhe', sw('lyricsAuto'))}
     ${row('Media keys', 'Keyboard ke play/next/prev keys (restart ke baad)', sw('mediaKeys'))}
@@ -353,11 +389,11 @@ function renderSettings(el) {
     ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
   </div>
   <div class="setgroup"><h4>About</h4>
-    ${row('OpenTune Windows 0.2.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
+    ${row('OpenTune Windows 0.3.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
-    save(); applyTheme(); applyAudio(); if (k === 'fontSize' || k === 'tempo') renderSettingsKeepScroll();
+    save(); applyTheme(); applyAudio(); if (k === 'fontSize' || k === 'tempo' || k === 'fade') renderSettingsKeepScroll();
   }));
   el.querySelectorAll('[data-eq]').forEach((c) => (c.oninput = () => { S().eq[+c.dataset.eq] = +c.value; save(); applyAudio(); c.closest('.row').querySelector('small').textContent = c.value + ' dB'; }));
   el.querySelectorAll('[data-c]').forEach((s) => (s.onclick = () => { S().accent = s.dataset.c; save(); applyTheme(); renderSettings(el); }));
@@ -385,7 +421,14 @@ audio.onplay = () => ($('play').textContent = '⏸');
 audio.onpause = () => ($('play').textContent = '▶');
 audio.onended = () => { const n = nextIndex(); if (n >= queue.length) return; playAt(n); };
 audio.onerror = () => status('Audio chal nahi paya. Next try karo.');
+let lastT = 0;
+function fadeIn() { if (!graphReady || !S().fade) return; gain.gain.cancelScheduledValues(0); gain.gain.setValueAtTime(0.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(S().normalize ? 1.4 : 1, ctx.currentTime + Math.min(S().fade, 6)); }
 audio.ontimeupdate = () => {
+  if (audio.currentTime > lastT && audio.currentTime - lastT < 2) data.stats.seconds += audio.currentTime - lastT;
+  lastT = audio.currentTime;
+  if (graphReady && S().fade && audio.duration && audio.duration - audio.currentTime < S().fade && audio.duration - audio.currentTime > 0.2) {
+    gain.gain.setTargetAtTime(0.0001, ctx.currentTime, Math.max(0.3, S().fade / 4));
+  }
   $('cur').textContent = fmt(audio.currentTime); $('dur').textContent = fmt(audio.duration || 0);
   $('seek').value = audio.duration ? (audio.currentTime / audio.duration) * 1000 : 0;
   if (lrc.length) { let k = -1; lrc.forEach((l, i) => { if (l.t <= audio.currentTime) k = i; });
