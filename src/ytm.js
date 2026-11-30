@@ -54,7 +54,7 @@ export async function signOut() {
 }
 export async function library() {
   const y = await yt();
-  if (!y.session.logged_in) throw new Error('Pehle Settings > Account me sign in karo.');
+  if (!y.session.logged_in) throw new Error('Sign in first in Settings > Account.');
   const lib = await y.music.getLibrary();
   const items = (lib.contents || []).map(mapAny).filter((x) => x.id);
   return [{ title: 'Your YouTube Music library', items }];
@@ -235,7 +235,7 @@ export async function streamUrl(videoId, quality = 'best', exclude = []) {
       } catch (e) { errors.push(`piped: ${String(e.message).slice(0, 40)}`); }
     }
   }
-  throw new Error('Stream nahi mila. ' + errors.join(' | '));
+  throw new Error('Could not get a stream. ' + errors.join(' | '));
 }
 
 // Lyrics: lrclib (synced) first, then a looser lrclib search, then lyrics.ovh (plain text).
