@@ -98,7 +98,7 @@ async function playAt(i, cross) {
   }
   ensureGraph(); if (ctx.state === 'suspended') ctx.resume();
   audio.src = url; applyAudio();
-  try { await audio.play(); status(''); } catch (e) { status('Play error: ' + e.message); }
+  try { await audio.play(); status(''); } catch (e) { status('Play error: ' + e.message); if (token === playToken) diagnose(); }
   data.stats.plays[s.id] = (data.stats.plays[s.id] || 0) + 1;
   { const days = (data.stats.days = data.stats.days || []); const t = new Date().toDateString(); if (!days.includes(t)) { days.push(t); if (days.length > 400) days.shift(); } }
   s.artist.split(', ').filter(Boolean).forEach((n) => (data.stats.artists[n] = (data.stats.artists[n] || 0) + 1));
@@ -449,7 +449,7 @@ function renderSettings(el) {
     ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
   </div>
   <div class="setgroup"><h4>About</h4>
-    ${row('OpenTune Windows 0.6.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
+    ${row('OpenTune Windows 0.6.2', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
@@ -494,11 +494,21 @@ $('cover').onclick = $('ptitle').onclick = () => $('full').classList.toggle('hid
 audio.onplay = () => { $('play').textContent = '⏸'; if (queue[idx]) discordUpdate(queue[idx]); };
 audio.onpause = () => { $('play').textContent = '▶'; if (S().discordOn && S().discordId) window.api.discord(S().discordId, null); };
 audio.onended = () => { const n = nextIndex(); if (n >= queue.length) return; playAt(n); };
-audio.onerror = async () => {
-  status('Audio chal nahi paya. Check ho raha hai...');
-  try { const r = await fetch(audio.src, { headers: { Range: 'bytes=0-1' } }); if (r.ok) { status('Audio chal nahi paya (link mila par format load nahi hua). Dusra gaana try karo.'); return; } status('Stream error: ' + (await r.text()).slice(0, 220)); }
-  catch (e) { status('Audio error: ' + e.message); }
-};
+function diagnose() {
+  if (!audio.src || diagBusy) return; diagBusy = true;
+  (async () => {
+    let msg;
+    try { const r = await fetch(audio.src, { headers: { Range: 'bytes=0-1' } }); msg = r.ok ? 'Stream link mil gaya (HTTP ' + r.status + ', ' + (r.headers.get('content-type') || '?') + ') par player ne load nahi kiya.' : 'Stream nahi mila: ' + (await r.text()); }
+    catch (e) { msg = 'Proxy tak nahi pahuncha: ' + e.message; }
+    const song = queue[idx] ? queue[idx].title + ' (' + queue[idx].id + ')' : '';
+    const full = `OpenTune ${'0.6.2'} | ${song}\n${msg}`;
+    status('Play nahi hua. Details dekho.');
+    modal(`<b>Playback error</b><pre style="white-space:pre-wrap;user-select:text;font-size:12px;max-width:380px">${esc(full)}</pre><button class="chip on" id="cpy">Copy</button>`, (b) => { b.querySelector('#cpy').onclick = () => { navigator.clipboard.writeText(full); toast('Copy ho gaya'); }; });
+    diagBusy = false;
+  })();
+}
+let diagBusy = false;
+audio.onerror = diagnose;
 let lastT = 0;
 function fadeIn() { if (!graphReady || !S().fade) return; gain.gain.cancelScheduledValues(0); gain.gain.setValueAtTime(0.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(S().normalize ? 1.4 : 1, ctx.currentTime + Math.min(S().fade, 6)); }
 audio.ontimeupdate = () => {
