@@ -8,6 +8,7 @@ let credsPath = null;
 let locale = { lang: 'en', location: 'IN' };
 let accountName = '';
 import fs from 'node:fs';
+import path from 'node:path';
 
 export function configure(opts) {
   if (opts.credsPath) credsPath = opts.credsPath;
@@ -187,7 +188,9 @@ export async function related(videoId) {
 
 function ytdlpUrl(videoId) {
   return new Promise((resolve, reject) => {
-    execFile('yt-dlp', ['-f', 'bestaudio[ext=m4a]/bestaudio', '-g', `https://music.youtube.com/watch?v=${videoId}`],
+    const bundled = process.resourcesPath ? path.join(process.resourcesPath, 'yt-dlp.exe') : '';
+    const bin = bundled && fs.existsSync(bundled) ? bundled : 'yt-dlp';
+    execFile(bin, ['--no-warnings', '--no-playlist', '-f', 'bestaudio[ext=m4a]/bestaudio', '-g', `https://music.youtube.com/watch?v=${videoId}`],
       { timeout: 30000 }, (err, stdout) => {
         if (err) return reject(err);
         const u = stdout.trim().split('\n')[0];
@@ -211,13 +214,13 @@ export async function streamUrl(videoId, quality = 'best', exclude = []) {
   }
   if (!exclude.includes('yt-dlp')) {
     try { return { url: await ytdlpUrl(videoId), via: 'yt-dlp', mime: 'audio/mp4' }; }
-    catch (e) { errors.push(`yt-dlp: ${String(e.message).slice(0, 60)}`); }
+    catch (e) { errors.push(`yt-dlp: ${String(e.message).replace(/\s+/g, ' ').slice(0, 120)}`); }
   }
   if (!exclude.includes('piped')) {
     for (const base of ['https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://api.piped.private.coffee']) {
       try {
         const r = await fetch(`${base}/streams/${videoId}`, { signal: AbortSignal.timeout(8000) });
-        if (!r.ok) continue;
+        if (!r.ok) { errors.push(`piped ${new URL(base).host}: HTTP ${r.status}`); continue; }
         const j = await r.json();
         const a = (j.audioStreams || []).filter((s) => s.url && !/webm/.test(s.mimeType || '')).sort((x, z) => z.bitrate - x.bitrate)[0] || (j.audioStreams || [])[0];
         if (a) return { url: a.url, via: 'piped', mime: a.mimeType || 'audio/mp4' };
