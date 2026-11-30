@@ -100,6 +100,7 @@ async function playAt(i, cross) {
   audio.src = url; applyAudio();
   try { await audio.play(); status(''); } catch (e) { status('Play error: ' + e.message); }
   data.stats.plays[s.id] = (data.stats.plays[s.id] || 0) + 1;
+  { const days = (data.stats.days = data.stats.days || []); const t = new Date().toDateString(); if (!days.includes(t)) { days.push(t); if (days.length > 400) days.shift(); } }
   s.artist.split(', ').filter(Boolean).forEach((n) => (data.stats.artists[n] = (data.stats.artists[n] || 0) + 1));
   fadeIn(); discordUpdate(s);
   if (S().saveHistory) { data.history = [s, ...data.history.filter((x) => x.id !== s.id)].slice(0, 200); save(); }
@@ -274,17 +275,31 @@ const pages = {
     });
   },
   async home(el) {
-    el.innerHTML = '<h2>Home</h2>';
+    const hr = new Date().getHours(); const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+    const days = (data.stats.days = data.stats.days || []); let streak = 0; { const d = new Date(); const has = (x) => days.includes(x.toDateString()); if (!has(d)) d.setDate(d.getDate() - 1); while (has(d)) { streak++; d.setDate(d.getDate() - 1); } }
+    el.innerHTML = `<div class="hdr"><h1>${greet}</h1><div class="btns"><button class="rb" id="hgear" title="Settings">⚙</button><button class="rb" id="hprof" title="Account">👤</button></div></div>${streak ? `<div class="streak">🔥 ${streak}-day streak</div>` : ''}`;
+    $('hgear').onclick = () => go('settings');
+    $('hprof').onclick = () => modal(`<b>Account</b><div class="row" data-m="in" style="cursor:pointer">👤 Sign in (YouTube Music, beta)</div><div class="row" data-m="set" style="cursor:pointer">⚙ Settings</div>`, (b, close) => { b.querySelectorAll('[data-m]').forEach((r) => (r.onclick = () => { close(); go('settings'); })); });
+    const known = new Map(); [...data.history, ...data.liked, ...Object.values(data.playlists).flat()].forEach((s) => known.set(s.id, s));
+    const top = Object.entries(data.stats.plays).sort((a, b) => b[1] - a[1]).map(([id]) => known.get(id)).filter(Boolean);
+    const dial = [...top, ...data.history.filter((s) => !top.includes(s))].slice(0, 9);
+    if (dial.length) {
+      el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Speed dial</h2></div><div class="sd" id="sd"></div>');
+      dial.forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b>`; d.onclick = () => playList(dial, i); $('sd').appendChild(d); });
+    }
     const quick = ['Arijit Singh', 'Punjabi hits', 'Bhojpuri songs', 'Lofi hindi', 'Old Bollywood', 'Trending India'];
     el.insertAdjacentHTML('beforeend', '<div class="chips">' + quick.map((q) => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('') + '</div>');
     el.querySelectorAll('.chip').forEach((b) => (b.onclick = () => { go('search'); $('q').value = b.dataset.q; doSearch(b.dataset.q); }));
-    if (data.history.length) { el.insertAdjacentHTML('beforeend', '<h2 style="font-size:17px">Quick picks (phir se suno)</h2>');
-      el.appendChild(grid(data.history.slice(0, 12).map((s) => ({ ...s, kind: 'song', sub: s.artist })))); }
+    if (data.history.length) {
+      const qs = data.history.slice(0, 16);
+      el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Quick picks</h2></div><div class="qp" id="qp"></div>');
+      for (let g = 0; g < qs.length; g += 4) { const col = document.createElement('div'); qs.slice(g, g + 4).forEach((s, k) => col.appendChild(songRow(s, qs, g + k, {}))); $('qp').appendChild(col); }
+    }
     el.insertAdjacentHTML('beforeend', '<div id="feed"><p class="hint">Aapke liye music load ho raha hai...</p></div>');
     const r = await window.api.home(); if (current !== 'home') return;
     const feed = $('feed'); feed.innerHTML = '';
     if (!r.ok || !r.data.length) { feed.innerHTML = '<p class="hint">Home feed abhi nahi mila. Search try karo.</p>'; return; }
-    r.data.forEach((s) => { feed.insertAdjacentHTML('beforeend', `<h2 style="font-size:17px">${esc(s.title)}</h2>`); feed.appendChild(grid(s.items)); });
+    r.data.forEach((s) => { feed.insertAdjacentHTML('beforeend', `<div class="sec"><h2>${esc(s.title)}</h2></div>`); const sh = grid(s.items); sh.className = 'shelf'; feed.appendChild(sh); });
   },
   search(el) {
     el.innerHTML = '<div class="searchbar"><input id="q" placeholder="Gaana, artist, album ya playlist search karo..." autocomplete="off"><div id="sugg"></div></div><div class="chips" id="stabs" style="margin-top:12px">' + ['song:Songs', 'album:Albums', 'artist:Artists', 'playlist:Playlists'].map((t) => { const [k, n] = t.split(':'); return `<button class="chip ${lastSearch.type === k ? 'on' : ''}" data-t="${k}">${n}</button>`; }).join('') + '</div><div id="results"></div>';
@@ -434,7 +449,7 @@ function renderSettings(el) {
     ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
   </div>
   <div class="setgroup"><h4>About</h4>
-    ${row('OpenTune Windows 0.5.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
+    ${row('OpenTune Windows 0.6.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
