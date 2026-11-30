@@ -22,5 +22,5 @@ jobs:
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release delete latest -y --cleanup-tag || true
-          gh release create latest dist/*.exe --target "${{ github.sha }}" --title "OpenTune Windows (latest build)" --notes "Windows installer and portable exe. Unsigned: if SmartScreen warns, click More info > Run anyway."
+          gh release view latest >/dev/null 2>&1 || gh release create latest --target "${{ github.sha }}" --title "OpenTune Windows (latest build)" --notes "Windows installer and portable exe. Unsigned: if SmartScreen warns, click More info > Run anyway."
+          gh release upload latest dist/OpenTune-Windows-Setup.exe dist/OpenTune-Windows-Portable.exe --clobber
