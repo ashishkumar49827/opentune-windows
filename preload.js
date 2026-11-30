@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('api', {
   suggest: (q) => ipcRenderer.invoke('suggest', q),
   prefetch: (id, q) => ipcRenderer.invoke('prefetch', id, q),
   searchType: (q, t) => ipcRenderer.invoke('searchType', q, t),
+  explore: () => ipcRenderer.invoke('explore'),
+  mood: (p) => ipcRenderer.invoke('mood', p),
   home: () => ipcRenderer.invoke('home'),
   album: (id) => ipcRenderer.invoke('album', id),
   playlist: (id) => ipcRenderer.invoke('playlist', id),
