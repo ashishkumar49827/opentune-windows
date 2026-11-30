@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https: data:; media-src https: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>OpenTune Windows</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<nav id="nav">
+  <div class="logo">OpenTune</div>
+  <button data-page="home" class="on"><i>🏠</i>Home</button>
+  <button data-page="search"><i>🔍</i>Search</button>
+  <button data-page="library"><i>📚</i>Library</button>
+  <button data-page="settings"><i>⚙️</i>Settings</button>
+</nav>
+<div id="content">
+  <div id="page"></div>
+</div>
+<aside id="queuepane"><h3>Queue</h3><ul id="queue"></ul></aside>
+<div id="player">
+  <div class="now"><img id="cover" alt=""><div class="meta"><b id="ptitle">Kuch nahi chal raha</b><span id="partist"></span></div></div>
+  <button id="like" title="Like">♡</button>
+  <div class="ctl"><button id="shuffle" title="Shuffle">🔀</button><button id="prev">⏮</button><button id="play" class="big">▶</button><button id="next">⏭</button><button id="repeat" title="Repeat">🔁</button></div>
+  <div class="seek"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0"><span id="dur">0:00</span></div>
+  <button id="lyricsbtn" title="Lyrics">🎤</button>
+  <input id="vol" type="range" min="0" max="1" step="0.01" value="1" title="Volume">
+  <div id="status"></div>
+</div>
+<div id="full" class="hidden"><button id="closefull">⌄</button><img id="bigcover" alt=""><div id="bigmeta"></div><div id="lyrics">-</div></div>
+<audio id="audio" crossorigin="anonymous"></audio>
+<script src="app.js" type="module"></script>
+</body></html>
