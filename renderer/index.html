@@ -20,7 +20,7 @@
 </div>
 <aside id="queuepane"><h3>Queue</h3><ul id="queue"></ul></aside>
 <div id="full" class="hidden">
-  <div class="ftop"><button id="closefull" title="Wapas">‹</button><span>Now Playing</span></div>
+  <div class="ftop"><button id="closefull" title="Back">‹</button><span>Now Playing</span></div>
   <div class="fbody">
     <img id="bigcover" alt="">
     <div class="fmid">
@@ -29,16 +29,16 @@
       <div id="lyrics">-</div>
       <div class="fs"><input id="fseek" type="range" min="0" max="1000" value="0"><div class="ft"><span id="fcur">0:00</span><span id="fdur">0:00</span></div></div>
       <div class="fctl"><button id="fshuffle">🔀</button><button id="fprev">⏮</button><button id="fplay" class="big">▶</button><button id="fnext">⏭</button><button id="frepeat">🔁</button></div>
-      <div class="frow"><button id="flike">♡</button><button id="fadd" title="Playlist me jodo">＋</button><span id="qual"></span><span class="sp1">🔊</span><input id="fvol" type="range" min="0" max="1" step="0.01" value="1"><span id="fvp">100%</span></div>
+      <div class="frow"><button id="flike">♡</button><button id="fadd" title="Add to playlist">＋</button><span id="qual"></span><span class="sp1">🔊</span><input id="fvol" type="range" min="0" max="1" step="0.01" value="1"><span id="fvp">100%</span></div>
     </div>
     <div id="upnext"><h3>Up Next</h3><div id="fq"></div></div>
   </div>
 </div>
 <div id="player">
   <input id="seek" type="range" min="0" max="1000" value="0">
-  <div class="now"><img id="cover" alt=""><div class="meta"><b id="ptitle">Kuch nahi chal raha</b><span id="partist"></span></div><button id="like" title="Like">♡</button></div>
+  <div class="now"><img id="cover" alt=""><div class="meta"><b id="ptitle">Nothing playing</b><span id="partist"></span></div><button id="like" title="Like">♡</button></div>
   <div class="ctl"><button id="shuffle" title="Shuffle">🔀</button><button id="prev" title="Previous">⏮</button><button id="play" class="big">▶</button><button id="next" title="Next">⏭</button><button id="repeat" title="Repeat">🔁</button></div>
-  <div class="rt"><button id="mute" title="Mute">🔊</button><input id="vol" type="range" min="0" max="1" step="0.01" value="1" title="Volume"><button id="qbtn" title="Queue panel">☰</button><button id="lyricsbtn" title="Bada player">⛶</button><span class="tm"><span id="cur">0:00</span> / <span id="dur">0:00</span></span></div>
+  <div class="rt"><button id="mute" title="Mute">🔊</button><input id="vol" type="range" min="0" max="1" step="0.01" value="1" title="Volume"><button id="qbtn" title="Queue panel">☰</button><button id="lyricsbtn" title="Full screen player">⛶</button><span class="tm"><span id="cur">0:00</span> / <span id="dur">0:00</span></span></div>
   <div id="status"></div>
 </div>
 <audio id="audio" crossorigin="anonymous"></audio>
