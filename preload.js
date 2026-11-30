@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('api', {
   undownload: (id) => ipcRenderer.invoke('undownload', id),
   backup: (j) => ipcRenderer.invoke('backup', j),
   restore: () => ipcRenderer.invoke('restore'),
+  saveFile: (n, c) => ipcRenderer.invoke('save-file', n, c),
+  discord: (id, t) => ipcRenderer.invoke('discord', id, t),
   openExternal: (u) => ipcRenderer.invoke('open-external', u),
   storeGet: () => ipcRenderer.invoke('store:get'),
   storeSet: (d) => ipcRenderer.invoke('store:set', d),
