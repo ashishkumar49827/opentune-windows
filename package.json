@@ -1,6 +1,6 @@
 {
   "name": "opentune-windows",
-  "version": "0.7.2",
+  "version": "0.8.1",
   "description": "Windows desktop music player inspired by OpenTune (YouTube Music client). Electron + youtubei.js.",
   "main": "main.js",
   "license": "GPL-3.0-or-later",
@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "com.ashish.opentunewin",
-    "productName": "OpenTune Windows",
+    "productName": "Moxilist",
     "files": [
       "main.js",
       "preload.js",
@@ -38,10 +38,10 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "OpenTune-Windows-Setup.exe"
+      "artifactName": "Moxilist-Setup.exe"
     },
     "portable": {
-      "artifactName": "OpenTune-Windows-Portable.exe"
+      "artifactName": "Moxilist-Portable.exe"
     }
   }
 }
