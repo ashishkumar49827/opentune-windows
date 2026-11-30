@@ -9,7 +9,7 @@ const status = (m) => { $('status').textContent = m || ''; };
 const DEFAULTS = {
   theme: 'dark', accent: '#d0bcff', dynamicColor: true, fontSize: 14, showQueue: false,
   normalize: false, skipSilence: false, tempo: 1, pitchLock: true, autoRelated: true,
-  rememberQueue: true, volume: 1, audioQuality: 'high', eqOn: false, eq: [0, 0, 0, 0, 0], fade: 0, saveHistory: true, mediaKeys: true, lyricsAuto: true,
+  rememberQueue: true, volume: 1, audioQuality: 'high', eqOn: false, eq: [0, 0, 0, 0, 0], fade: 0, lang: 'en', region: 'IN', saveHistory: true, mediaKeys: true, lyricsAuto: true,
 };
 let data = { settings: { ...DEFAULTS }, liked: [], history: [], playlists: {}, downloads: {}, stats: { plays: {}, seconds: 0, artists: {} }, queue: [], idx: -1 };
 async function load() {
@@ -287,13 +287,14 @@ const pages = {
     if (lastSearch.q) { q.value = lastSearch.q; renderResults(); }
   },
   library(el) {
-    el.innerHTML = '<h2>Library</h2><div class="chips"><button class="chip on" data-t="liked">Liked</button><button class="chip" data-t="playlists">Playlists</button><button class="chip" data-t="downloads">Downloads</button><button class="chip" data-t="history">History</button><button class="chip" data-t="queue">Queue</button><button class="chip" data-t="stats">Stats</button></div><div id="lib"></div>';
+    el.innerHTML = '<h2>Library</h2><div class="chips"><button class="chip on" data-t="liked">Liked</button><button class="chip" data-t="playlists">Playlists</button><button class="chip" data-t="downloads">Downloads</button><button class="chip" data-t="history">History</button><button class="chip" data-t="queue">Queue</button><button class="chip" data-t="stats">Stats</button><button class="chip" data-t="yt">YouTube (beta)</button></div><div id="lib"></div>';
     const show = (t) => { el.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c.dataset.t === t));
       const box = $('lib'); box.innerHTML = '';
       if (t === 'liked') list(box, data.liked);
       else if (t === 'history') list(box, data.history);
       else if (t === 'queue') list(box, queue);
       else if (t === 'stats') statsView(box);
+      else if (t === 'yt') { box.innerHTML = '<p class="hint">Load ho raha hai...</p>'; window.api.library().then((r) => { box.innerHTML = ''; if (!r.ok) { box.innerHTML = `<p class="hint">${esc(r.error)}</p>`; return; } r.data.forEach((s) => { box.insertAdjacentHTML('beforeend', `<h2 style="font-size:17px">${esc(s.title)}</h2>`); box.appendChild(s.items.length ? grid(s.items) : Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Library khaali hai.' })); }); }); }
       else if (t === 'downloads') list(box, Object.keys(data.downloads).map((id) => (data.downloadMeta || {})[id]).filter(Boolean));
       else playlistsView(box); };
     el.querySelectorAll('.chip').forEach((c) => (c.onclick = () => show(c.dataset.t))); show(libTab);
@@ -380,6 +381,14 @@ function renderSettings(el) {
     ${row('Media keys', 'Keyboard ke play/next/prev keys (restart ke baad)', sw('mediaKeys'))}
     ${row('Sleep timer', sleepEnd ? 'Chalu hai' : 'Band', `<select id="sleepsel">${[[0, 'Off'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '60 min'], [120, '2 ghante']].map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>`)}
   </div>
+  <div class="setgroup"><h4>Account (beta)</h4>
+    <div class="row"><div>YouTube Music account<small id="acctxt">Check ho raha hai...</small></div><div><button class="chip" id="acbtn">...</button></div></div>
+    <div class="row" id="acrow" style="display:none"><div id="accode"></div></div>
+  </div>
+  <div class="setgroup"><h4>Content</h4>
+    ${row('Language', 'Search aur home ki bhasha (restart ki zarurat nahi)', `<select data-k="lang">${[['en', 'English'], ['hi', 'Hindi'], ['pa', 'Punjabi'], ['bn', 'Bengali'], ['ta', 'Tamil'], ['te', 'Telugu']].map(([v, n]) => `<option value="${v}" ${S().lang === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
+    ${row('Region', 'Kis desh ke trending/charts dikhen', `<select data-k="region">${[['IN', 'India'], ['US', 'USA'], ['GB', 'UK'], ['PK', 'Pakistan'], ['BD', 'Bangladesh'], ['NP', 'Nepal'], ['AE', 'UAE']].map(([v, n]) => `<option value="${v}" ${S().region === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
+  </div>
   <div class="setgroup"><h4>Privacy and storage</h4>
     ${row('Save listening history', '', sw('saveHistory'))}
     ${row('Remember queue', 'App band karke kholo to queue wahi mile', sw('rememberQueue'))}
@@ -389,14 +398,27 @@ function renderSettings(el) {
     ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
   </div>
   <div class="setgroup"><h4>About</h4>
-    ${row('OpenTune Windows 0.3.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
+    ${row('OpenTune Windows 0.4.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
+    if (k === 'lang' || k === 'region') window.api.setLocale(S().lang, S().region);
     save(); applyTheme(); applyAudio(); if (k === 'fontSize' || k === 'tempo' || k === 'fade') renderSettingsKeepScroll();
   }));
   el.querySelectorAll('[data-eq]').forEach((c) => (c.oninput = () => { S().eq[+c.dataset.eq] = +c.value; save(); applyAudio(); c.closest('.row').querySelector('small').textContent = c.value + ' dB'; }));
   el.querySelectorAll('[data-c]').forEach((s) => (s.onclick = () => { S().accent = s.dataset.c; save(); applyTheme(); renderSettings(el); }));
+  const refreshAcct = async () => {
+    const r = await window.api.authInfo(); const si = r.ok && r.data.signedIn;
+    $('acctxt').textContent = si ? 'Signed in: ' + r.data.name : 'Sign in nahi hai. Library tab me aapki YouTube playlists dikhengi.';
+    $('acbtn').textContent = si ? 'Sign out' : 'Sign in';
+    $('acbtn').onclick = async () => {
+      if (si) { await window.api.authOut(); toast('Sign out ho gaya'); refreshAcct(); return; }
+      $('acbtn').disabled = true; await window.api.authStart();
+    };
+  };
+  refreshAcct();
+  window.api.onAuthCode((c) => { const row = $('acrow'); if (!row) return; row.style.display = ''; $('accode').innerHTML = `Browser me <b>${esc(c.url)}</b> kholo, ye code daalo: <b style="font-size:22px;letter-spacing:2px">${esc(c.code)}</b> <button class="chip" id="opg">Page kholo</button><small>Google account se allow karo. Ye app aapka password kabhi nahi dekhta.</small>`; $('opg').onclick = () => window.api.openExternal(c.url); });
+  window.api.onAuthDone((ok, err) => { toast(ok ? 'Sign in ho gaya' : 'Sign in fail: ' + String(err || '').slice(0, 80)); if ($('acrow')) { $('acrow').style.display = 'none'; } refreshAcct(); if ($('acbtn')) $('acbtn').disabled = false; });
   $('sleepsel').onchange = (e) => setSleep(+e.target.value);
   $('clrh').onclick = () => { data.history = []; save(); renderSettings(el); };
   $('clrc').onclick = async () => { await window.api.clearCache(); toast('Cache clear ho gaya'); };
