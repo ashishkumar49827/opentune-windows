@@ -15,7 +15,7 @@ app.whenReady().then(async () => {
   await js(`document.querySelector('#stabs [data-t=album]').click()`); await wait(3500); await shot('albums');
   await js(`document.querySelector('.card').click()`); await wait(3500); await shot('album');
   await js(`document.querySelector('.song [data-a=m]').click()`); await wait(500); await shot('menu');
-  await js(`document.querySelector('[data-page=explore]').click()`); await wait(4000); await shot('explore'); await js(`document.querySelector('.card').click()`); await wait(3500); await shot('mood'); await js(`document.querySelector('[data-page=library]').click()`); await wait(300); await js(`document.querySelector('[data-t=stats]').click()`); await wait(300); await shot('stats'); await js(`document.querySelector('[data-page=settings]').click()`); await wait(500); await shot('settings');
-  console.log('JS ERRORS:', JSON.stringify(errs));
+  await js(`document.querySelector('[data-page=explore]').click()`); await wait(4000); await shot('explore'); await js(`document.querySelector('.card').click()`); await wait(3500); await shot('mood'); await js(`document.querySelector('[data-page=library]').click()`); await wait(300); await js(`document.querySelector('[data-t=stats]').click()`); await wait(300); await shot('stats'); await js(`document.querySelector('[data-page=settings]').click()`); await wait(500); await js(`document.querySelector('[data-page=settings]').click()`); await wait(800); await js(`document.getElementById('acbtn').click()`); await wait(3000); await js(`document.getElementById('content').scrollTop=620`); await shot('settings');
+  console.log('ACCODE:', await js(`document.getElementById('accode')?.innerText`)); console.log('JS ERRORS:', JSON.stringify(errs));
   app.quit();
 });
