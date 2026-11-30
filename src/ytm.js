@@ -4,9 +4,59 @@ import { Innertube, UniversalCache, Parser, YTNodes } from 'youtubei.js';
 import { execFile } from 'node:child_process';
 
 let ytPromise = null;
+let credsPath = null;
+let locale = { lang: 'en', location: 'IN' };
+let accountName = '';
+import fs from 'node:fs';
+
+export function configure(opts) {
+  if (opts.credsPath) credsPath = opts.credsPath;
+  if (opts.lang) locale = { lang: opts.lang, location: opts.location || locale.location };
+  ytPromise = null;
+}
+
 function yt() {
-  if (!ytPromise) ytPromise = Innertube.create({ cache: new UniversalCache(false), generate_session_locally: true });
+  if (!ytPromise) {
+    ytPromise = (async () => {
+      const y = await Innertube.create({ cache: new UniversalCache(false), generate_session_locally: true, lang: locale.lang, location: locale.location });
+      y.session.on('update-credentials', ({ credentials }) => { try { if (credsPath) fs.writeFileSync(credsPath, JSON.stringify(credentials)); } catch { /* ignore */ } });
+      if (credsPath && fs.existsSync(credsPath)) {
+        try { await y.session.signIn(JSON.parse(fs.readFileSync(credsPath, 'utf8'))); } catch { /* signed out, ignore */ }
+      }
+      return y;
+    })();
+  }
   return ytPromise;
+}
+
+// ---- Google account sign-in (device code flow, BETA) ----
+export async function signInStart(onCode) {
+  const y = await yt();
+  return new Promise((resolve, reject) => {
+    y.session.once('auth-pending', (d) => onCode({ url: d.verification_url, code: d.user_code, expires: d.expires_in }));
+    y.session.once('auth-error', (e) => reject(e));
+    y.session.once('auth', () => resolve(true));
+    y.session.signIn().catch(reject);
+  });
+}
+export async function accountInfo() {
+  const y = await yt();
+  if (!y.session.logged_in) return { signedIn: false };
+  try { const i = await y.account.getInfo(); const a = i.contents?.contents?.[0]; return { signedIn: true, name: a?.account_name?.text || a?.account_name || 'Signed in' }; }
+  catch { return { signedIn: true, name: 'Signed in' }; }
+}
+export async function signOut() {
+  const y = await yt();
+  try { await y.session.signOut(); } catch { /* ignore */ }
+  try { if (credsPath) fs.unlinkSync(credsPath); } catch { /* ignore */ }
+  ytPromise = null; return true;
+}
+export async function library() {
+  const y = await yt();
+  if (!y.session.logged_in) throw new Error('Pehle Settings > Account me sign in karo.');
+  const lib = await y.music.getLibrary();
+  const items = (lib.contents || []).map(mapAny).filter((x) => x.id);
+  return [{ title: 'Your YouTube Music library', items }];
 }
 
 const txt = (x) => (x && (x.text ?? (typeof x === 'string' ? x : ''))) || '';
@@ -163,12 +213,27 @@ export async function streamUrl(videoId, quality = 'best') {
   throw new Error('Stream nahi mila. ' + errors.join(' | '));
 }
 
-// Synced lyrics from lrclib.net (free, no key).
+// Lyrics: lrclib (synced) first, then a looser lrclib search, then lyrics.ovh (plain text).
 export async function lyrics(title, artist) {
-  const u = `https://lrclib.net/api/search?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}`;
-  const r = await fetch(u, { headers: { 'User-Agent': 'opentune-windows/0.1 (github.com/ashishkumar49827)' } });
-  if (!r.ok) return null;
-  const arr = await r.json();
-  const hit = arr.find((x) => x.syncedLyrics) || arr[0];
-  return hit ? { synced: hit.syncedLyrics || '', plain: hit.plainLyrics || '' } : null;
+  const UA = { 'User-Agent': 'opentune-windows/0.4 (github.com/ashishkumar49827)' };
+  const clean = title.replace(/\(.*?\)|\[.*?\]/g, '').trim();
+  const a1 = artist.split(',')[0].trim();
+  const tries = [
+    `https://lrclib.net/api/search?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}`,
+    `https://lrclib.net/api/search?track_name=${encodeURIComponent(clean)}&artist_name=${encodeURIComponent(a1)}`,
+    `https://lrclib.net/api/search?q=${encodeURIComponent(clean + ' ' + a1)}`,
+  ];
+  for (const u of tries) {
+    try {
+      const r = await fetch(u, { headers: UA }); if (!r.ok) continue;
+      const arr = await r.json();
+      const hit = arr.find((x) => x.syncedLyrics) || arr.find((x) => x.plainLyrics);
+      if (hit) return { synced: hit.syncedLyrics || '', plain: hit.plainLyrics || '', source: 'lrclib' };
+    } catch { /* next */ }
+  }
+  try {
+    const r = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(a1)}/${encodeURIComponent(clean)}`, { headers: UA });
+    if (r.ok) { const d = await r.json(); if (d.lyrics) return { synced: '', plain: d.lyrics, source: 'lyrics.ovh' }; }
+  } catch { /* none */ }
+  return null;
 }
