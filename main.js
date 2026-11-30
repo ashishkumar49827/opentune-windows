@@ -22,7 +22,11 @@ let ytm;
 let win;
 
 async function backend() {
-  if (!ytm) ytm = await import('./src/ytm.js');
+  if (!ytm) {
+    ytm = await import('./src/ytm.js');
+    const s = readStore().settings || {};
+    ytm.configure({ credsPath: path.join(app.getPath('userData'), 'yt-credentials.json'), lang: s.lang || 'en', location: s.region || 'IN' });
+  }
   return ytm;
 }
 
@@ -68,6 +72,15 @@ app.whenReady().then(() => {
   ipcMain.handle('stream', wrap(async (id, q) => cachedStream(id, q)));
   ipcMain.handle('prefetch', wrap(async (id, q) => { cachedStream(id, q).catch(() => {}); return true; }));
   ipcMain.handle('searchType', wrap(async (q, t) => (await backend()).searchType(q, t)));
+  ipcMain.handle('auth:start', wrap(async () => {
+    const b = await backend();
+    b.signInStart((c) => win && win.webContents.send('auth-code', c)).then(() => win && win.webContents.send('auth-done', true)).catch((e) => win && win.webContents.send('auth-done', false, String(e.message || e)));
+    return true;
+  }));
+  ipcMain.handle('auth:info', wrap(async () => (await backend()).accountInfo()));
+  ipcMain.handle('auth:out', wrap(async () => (await backend()).signOut()));
+  ipcMain.handle('library', wrap(async () => (await backend()).library()));
+  ipcMain.handle('locale', wrap(async (lang, loc) => { const b = await backend(); b.configure({ lang, location: loc }); urlCache.clear(); return true; }));
   ipcMain.handle('explore', wrap(async () => (await backend()).explore()));
   ipcMain.handle('mood', wrap(async (p) => (await backend()).mood(p)));
   ipcMain.handle('home', wrap(async () => (await backend()).home()));
