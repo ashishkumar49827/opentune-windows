@@ -20,8 +20,27 @@
   "build": {
     "appId": "com.ashish.opentunewin",
     "productName": "OpenTune Windows",
-    "files": ["main.js", "preload.js", "src/**", "renderer/**", "LICENSE", "package.json"],
-    "win": { "target": ["nsis", "portable"] },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "renderer/**",
+      "LICENSE",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "OpenTune-Windows-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "OpenTune-Windows-Portable.exe"
+    }
   }
 }
