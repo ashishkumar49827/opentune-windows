@@ -1,31 +1,37 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:*; img-src https: data:; media-src https: http://127.0.0.1:* blob: file:; style-src 'self' 'unsafe-inline'; script-src 'self'">
-<title>OpenTune Windows</title><link rel="stylesheet" href="style.css"></head>
+<title>Moxilist</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <aside id="side">
-  <div class="brand"><span class="lg">♫</span><b>Music</b></div>
+  <div class="brand"><span class="lg">〰</span><b>Moxilist</b></div>
   <nav id="nav">
     <button data-page="home" class="on"><i>🏠</i>Home</button>
     <button data-page="explore"><i>🧭</i>Explore</button>
     <button data-page="search"><i>🔍</i>Search</button>
     <button data-page="library"><i>📚</i>Library</button>
-    <button data-page="settings"><i>⚙️</i>Settings</button>
   </nav>
-  <div class="plh">PLAYLISTS</div>
+  <button id="plbtn" class="plnav"><i>☰</i>Playlists</button>
   <div id="sidepl"></div>
+  <div class="sidebot"><button id="newpl">＋ New Playlist</button><button data-page="settings" class="setb"><i>⚙️</i>Settings</button></div>
 </aside>
 <div id="content">
   <div id="page"></div>
 </div>
 <aside id="queuepane"><h3>Queue</h3><ul id="queue"></ul></aside>
 <div id="full" class="hidden">
-  <button id="closefull" title="Band karo">⌄</button>
-  <div class="fcol"><img id="bigcover" alt=""><div id="bigmeta"></div><div id="qual"></div></div>
-  <div class="rcol">
-    <div class="chips"><button class="chip on" id="tabq">Queue</button><button class="chip" id="tabl">Lyrics</button></div>
-    <div id="fq"></div>
-    <div id="lyrics" style="display:none">-</div>
+  <div class="ftop"><button id="closefull" title="Wapas">‹</button><span>Now Playing</span></div>
+  <div class="fbody">
+    <img id="bigcover" alt="">
+    <div class="fmid">
+      <h1 id="ftitle"></h1><div id="fartist"></div>
+      <div class="lyl" id="lyl">LYRICS</div>
+      <div id="lyrics">-</div>
+      <div class="fs"><input id="fseek" type="range" min="0" max="1000" value="0"><div class="ft"><span id="fcur">0:00</span><span id="fdur">0:00</span></div></div>
+      <div class="fctl"><button id="fshuffle">🔀</button><button id="fprev">⏮</button><button id="fplay" class="big">▶</button><button id="fnext">⏭</button><button id="frepeat">🔁</button></div>
+      <div class="frow"><button id="flike">♡</button><button id="fadd" title="Playlist me jodo">＋</button><span id="qual"></span><span class="sp1">🔊</span><input id="fvol" type="range" min="0" max="1" step="0.01" value="1"><span id="fvp">100%</span></div>
+    </div>
+    <div id="upnext"><h3>Up Next</h3><div id="fq"></div></div>
   </div>
 </div>
 <div id="player">
