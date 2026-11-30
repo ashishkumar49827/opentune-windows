@@ -9,9 +9,9 @@ const status = (m) => { $('status').textContent = m || ''; };
 const DEFAULTS = {
   theme: 'dark', accent: '#d0bcff', dynamicColor: true, fontSize: 14, showQueue: false,
   normalize: false, skipSilence: false, tempo: 1, pitchLock: true, autoRelated: true,
-  rememberQueue: true, volume: 1, saveHistory: true, mediaKeys: true, lyricsAuto: true,
+  rememberQueue: true, volume: 1, audioQuality: 'high', eqOn: false, eq: [0, 0, 0, 0, 0], saveHistory: true, mediaKeys: true, lyricsAuto: true,
 };
-let data = { settings: { ...DEFAULTS }, liked: [], history: [], playlists: {}, queue: [], idx: -1 };
+let data = { settings: { ...DEFAULTS }, liked: [], history: [], playlists: {}, downloads: {}, queue: [], idx: -1 };
 async function load() {
   const r = await window.api.storeGet();
   if (r.ok && r.data && r.data.settings) data = { ...data, ...r.data, settings: { ...DEFAULTS, ...r.data.settings } };
@@ -30,19 +30,21 @@ function applyTheme(accentOverride) {
 }
 
 // ---------- audio graph (normalize / skip silence) ----------
-let ctx, gain, comp, analyser, graphReady = false;
+let ctx, gain, comp, analyser, eqNodes = [], graphReady = false;
 function ensureGraph() {
   if (graphReady) return;
   ctx = new AudioContext();
   const src = ctx.createMediaElementSource(audio);
   comp = ctx.createDynamicsCompressor(); gain = ctx.createGain(); analyser = ctx.createAnalyser(); analyser.fftSize = 512;
-  src.connect(comp); comp.connect(gain); gain.connect(analyser); analyser.connect(ctx.destination);
+  eqNodes = [60, 230, 910, 3600, 14000].map((f) => { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = 1; return b; });
+  src.connect(eqNodes[0]); eqNodes.reduce((p, n) => { p.connect(n); return n; }); eqNodes[4].connect(comp); comp.connect(gain); gain.connect(analyser); analyser.connect(ctx.destination);
   graphReady = true; applyAudio();
 }
 function applyAudio() {
   audio.playbackRate = S().tempo; audio.preservesPitch = S().pitchLock;
   audio.volume = S().volume; $('vol').value = S().volume;
   if (!graphReady) return;
+  eqNodes.forEach((n, i) => (n.gain.value = S().eqOn ? S().eq[i] : 0));
   if (S().normalize) { comp.threshold.value = -30; comp.ratio.value = 6; gain.gain.value = 1.4; }
   else { comp.threshold.value = 0; comp.ratio.value = 1; gain.gain.value = 1; }
 }
@@ -74,18 +76,22 @@ async function playAt(i) {
   const token = ++playToken;
   idx = i; const s = queue[i]; renderQueue(); updateMeta(s);
   status('Load ho raha hai...');
-  const r = await window.api.stream(s.id);
-  if (token !== playToken) return;
-  if (!r.ok) { status(r.error.slice(0, 200)); return; }
+  let url = data.downloads[s.id];
+  if (!url) {
+    const r = await window.api.stream(s.id, S().audioQuality === 'low' ? 'low' : 'best');
+    if (token !== playToken) return;
+    if (!r.ok) { status(r.error.slice(0, 200)); return; }
+    url = r.data.url;
+  }
   ensureGraph(); if (ctx.state === 'suspended') ctx.resume();
-  audio.src = r.data.url; applyAudio();
+  audio.src = url; applyAudio();
   try { await audio.play(); status(''); } catch (e) { status('Play error: ' + e.message); }
   if (S().saveHistory) { data.history = [s, ...data.history.filter((x) => x.id !== s.id)].slice(0, 200); save(); }
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, artwork: s.thumb ? [{ src: s.thumb }] : [] });
   if (S().lyricsAuto) loadLyrics(s);
   if (S().dynamicColor) dynColor(s.thumb);
   // warm up the next song so it starts instantly
-  if (queue[i + 1]) window.api.prefetch(queue[i + 1].id);
+  if (queue[i + 1]) window.api.prefetch(queue[i + 1].id, S().audioQuality === 'low' ? 'low' : 'best');
   if (i >= queue.length - 1 && S().autoRelated) autoQueue(s);
 }
 function updateMeta(s) {
@@ -134,15 +140,61 @@ async function loadLyrics(s) {
 }
 
 // ---------- UI pieces ----------
-function songRow(s, list, i) {
+const QUAL = () => (S().audioQuality === 'low' ? 'low' : 'best');
+const toast = (m) => { status(m); setTimeout(() => status(''), 2500); };
+
+function modal(html, onMount) {
+  const m = document.createElement('div');
+  m.style.cssText = 'position:fixed;inset:0;background:#0009;z-index:50;display:flex;align-items:center;justify-content:center';
+  m.innerHTML = `<div style="background:var(--surf);border-radius:24px;padding:20px;min-width:300px;max-width:420px;max-height:70vh;overflow:auto">${html}</div>`;
+  m.onclick = (e) => { if (e.target === m) m.remove(); };
+  document.body.appendChild(m); onMount(m.firstChild, () => m.remove()); return m;
+}
+
+function songMenu(s) {
+  const dl = !!data.downloads[s.id];
+  modal(`<b>${esc(s.title)}</b><div class="hint" style="margin-bottom:10px">${esc(s.artist)}</div>
+    <div class="row" data-m="next" style="cursor:pointer">Play next</div>
+    <div class="row" data-m="queue" style="cursor:pointer">Add to queue</div>
+    <div class="row" data-m="pl" style="cursor:pointer">Add to playlist</div>
+    <div class="row" data-m="dl" style="cursor:pointer">${dl ? 'Remove download' : 'Download for offline'}</div>
+    <div class="row" data-m="radio" style="cursor:pointer">Start radio</div>`, (box, close) => {
+    box.querySelectorAll('[data-m]').forEach((el) => (el.onclick = async () => {
+      const k = el.dataset.m; close();
+      if (k === 'next') { queue.splice(idx + 1, 0, s); renderQueue(); toast('Next me jud gaya'); }
+      else if (k === 'queue') { queue.push(s); renderQueue(); toast('Queue me jud gaya'); }
+      else if (k === 'pl') addToPlaylistDialog(s);
+      else if (k === 'dl') toggleDownload(s);
+      else if (k === 'radio') { playList([s], 0); autoQueue(s); }
+    }));
+  });
+}
+async function toggleDownload(s) {
+  if (data.downloads[s.id]) { await window.api.undownload(s.id); delete data.downloads[s.id]; save(); toast('Download hata diya'); if (current === 'library') go('library'); return; }
+  status('Download ho raha hai: ' + s.title);
+  const r = await window.api.download(s.id, QUAL());
+  if (!r.ok) { status(r.error.slice(0, 150)); return; }
+  data.downloads[s.id] = r.data; data.downloadMeta = data.downloadMeta || {}; data.downloadMeta[s.id] = s; save(); toast('Download ho gaya, ab offline chalega');
+}
+function addToPlaylistDialog(s) {
+  const names = Object.keys(data.playlists);
+  modal(`<b>Playlist me jodo</b>${names.map((n) => `<div class="row" data-n="${esc(n)}" style="cursor:pointer">${esc(n)} <small>${data.playlists[n].length}</small></div>`).join('')}
+    <div class="row"><input type="text" id="npl" placeholder="Nayi playlist ka naam"><button class="chip" id="mk">Banao</button></div>`, (box, close) => {
+    box.querySelectorAll('[data-n]').forEach((el) => (el.onclick = () => { const n = el.dataset.n; if (!data.playlists[n].some((x) => x.id === s.id)) data.playlists[n].push(s); save(); close(); toast('Jud gaya: ' + n); }));
+    box.querySelector('#mk').onclick = () => { const n = box.querySelector('#npl').value.trim(); if (!n) return; data.playlists[n] = data.playlists[n] || []; data.playlists[n].push(s); save(); close(); toast('Playlist ban gayi: ' + n); };
+  });
+}
+
+function songRow(s, list, i, opts = {}) {
   const d = document.createElement('div'); d.className = 'song' + (queue[idx]?.id === s.id ? ' playing' : '');
-  d.innerHTML = `<img src="${esc(s.thumb)}"><div class="t"><b>${esc(s.title)}</b><span>${esc(s.artist)}${s.album ? ' • ' + esc(s.album) : ''}</span></div><small>${s.duration ? fmt(s.duration) : ''}</small><button class="act" data-a="q" title="Queue me jodo">＋</button><button class="act" data-a="l" title="Like">${liked().has(s.id) ? '♥' : '♡'}</button>`;
-  d.onmouseenter = () => window.api.prefetch(s.id);
+  d.innerHTML = `<img src="${esc(s.thumb)}"><div class="t"><b>${esc(s.title)}</b><span>${data.downloads[s.id] ? '⬇ ' : ''}${esc(s.artist)}${s.album ? ' • ' + esc(s.album) : ''}</span></div><small>${s.duration ? fmt(s.duration) : ''}</small><button class="act" data-a="l" title="Like">${liked().has(s.id) ? '♥' : '♡'}</button><button class="act" data-a="m" title="More">⋯</button>${opts.remove ? '<button class="act" data-a="x" title="Hatao">✕</button>' : ''}`;
+  d.onmouseenter = () => window.api.prefetch(s.id, QUAL());
   d.onclick = (e) => {
     const a = e.target.dataset.a;
-    if (a === 'q') { queue.push(s); renderQueue(); }
+    if (a === 'm') songMenu(s);
     else if (a === 'l') { toggleLike(s); e.target.textContent = liked().has(s.id) ? '♥' : '♡'; }
-    else { playList(list, i); autoQueue(s); }
+    else if (a === 'x') { opts.remove(s); }
+    else { playList(list, i); if (!opts.noAuto) autoQueue(s); }
   };
   return d;
 }
@@ -150,57 +202,127 @@ function toggleLike(s) {
   if (liked().has(s.id)) data.liked = data.liked.filter((x) => x.id !== s.id); else data.liked.unshift(s);
   save(); if (queue[idx]?.id === s.id) updateMeta(s);
 }
-function list(el, items) { items.forEach((s, i) => el.appendChild(songRow(s, items, i))); if (!items.length) el.innerHTML = '<p class="hint">Yaha abhi kuch nahi hai.</p>'; }
+function list(el, items, opts) { items.forEach((s, i) => el.appendChild(songRow(s, items, i, opts))); if (!items.length) el.innerHTML = '<p class="hint">Yaha abhi kuch nahi hai.</p>'; }
+
+function card(x) {
+  const c = document.createElement('div'); c.className = 'card';
+  c.innerHTML = `<img src="${esc(x.thumb)}" style="${x.kind === 'artist' ? 'border-radius:50%' : ''}"><b>${esc(x.title)}</b><span>${esc(x.sub || x.artist || '')}</span>`;
+  c.onclick = () => { if (x.kind === 'song') { playList([x], 0); autoQueue(x); } else openDetail(x.kind, x.id); };
+  return c;
+}
+function grid(items) { const g = document.createElement('div'); g.className = 'grid'; items.forEach((x) => g.appendChild(card(x))); return g; }
+
+async function openDetail(kind, id) {
+  current = 'detail'; const el = $('page'); el.innerHTML = '<p class="hint">Load ho raha hai...</p>';
+  const back = '<button class="chip" id="back">← Wapas</button>';
+  if (kind === 'artist') {
+    const r = await window.api.artist(id);
+    if (!r.ok) { el.innerHTML = back + `<p class="hint">Error: ${esc(r.error)}</p>`; $('back').onclick = () => go(lastPage); return; }
+    el.innerHTML = back + `<h2>${esc(r.data.title)}</h2>`; $('back').onclick = () => go(lastPage);
+    r.data.sections.forEach((s) => { el.insertAdjacentHTML('beforeend', `<h2 style="font-size:17px">${esc(s.title)}</h2>`);
+      if (s.items.every((x) => x.kind === 'song')) { const box = document.createElement('div'); el.appendChild(box); list(box, s.items); } else el.appendChild(grid(s.items)); });
+  } else {
+    const r = await (kind === 'album' ? window.api.album(id) : window.api.playlist(id));
+    if (!r.ok) { el.innerHTML = back + `<p class="hint">Error: ${esc(r.error)}</p>`; $('back').onclick = () => go(lastPage); return; }
+    const d = r.data;
+    el.innerHTML = back + `<div style="display:flex;gap:20px;margin:16px 0"><img src="${esc(d.thumb)}" style="width:160px;height:160px;border-radius:16px"><div><h2 style="margin:0">${esc(d.title)}</h2><div class="hint">${esc(d.sub)}</div><div class="chips" style="margin-top:14px"><button class="chip on" id="pa">▶ Play all</button><button class="chip" id="ps">🔀 Shuffle</button><button class="chip" id="pq">＋ Queue</button><button class="chip" id="pd">⬇ Download all</button></div></div></div><div id="dl"></div>`;
+    $('back').onclick = () => go(lastPage); list($('dl'), d.songs, { noAuto: true });
+    $('pa').onclick = () => playList(d.songs, 0);
+    $('ps').onclick = () => { shuffle = true; $('shuffle').className = 'on'; playList(d.songs, Math.floor(Math.random() * d.songs.length)); };
+    $('pq').onclick = () => { queue.push(...d.songs); renderQueue(); toast('Queue me jude'); };
+    $('pd').onclick = async () => { for (const s of d.songs) { if (!data.downloads[s.id]) await toggleDownload(s); } };
+  }
+}
 
 // ---------- pages ----------
+let lastPage = 'home';
 const pages = {
-  home(el) {
+  async home(el) {
     el.innerHTML = '<h2>Home</h2>';
     const quick = ['Arijit Singh', 'Punjabi hits', 'Bhojpuri songs', 'Lofi hindi', 'Old Bollywood', 'Trending India'];
-    el.innerHTML += '<div class="chips">' + quick.map((q) => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('') + '</div>';
+    el.insertAdjacentHTML('beforeend', '<div class="chips">' + quick.map((q) => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('') + '</div>');
     el.querySelectorAll('.chip').forEach((b) => (b.onclick = () => { go('search'); $('q').value = b.dataset.q; doSearch(b.dataset.q); }));
-    if (data.history.length) { el.insertAdjacentHTML('beforeend', '<h2>Phir se suno</h2><div class="grid" id="hg"></div>');
-      data.history.slice(0, 12).forEach((s, i) => { const c = document.createElement('div'); c.className = 'card';
-        c.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b><span>${esc(s.artist)}</span>`; c.onclick = () => playList(data.history.slice(0, 12), i); $('hg').appendChild(c); }); }
-    else el.insertAdjacentHTML('beforeend', '<p class="hint">Search karke gaana chalao, history yaha dikhegi.</p>');
+    if (data.history.length) { el.insertAdjacentHTML('beforeend', '<h2 style="font-size:17px">Quick picks (phir se suno)</h2>');
+      el.appendChild(grid(data.history.slice(0, 12).map((s) => ({ ...s, kind: 'song', sub: s.artist })))); }
+    el.insertAdjacentHTML('beforeend', '<div id="feed"><p class="hint">Aapke liye music load ho raha hai...</p></div>');
+    const r = await window.api.home(); if (current !== 'home') return;
+    const feed = $('feed'); feed.innerHTML = '';
+    if (!r.ok || !r.data.length) { feed.innerHTML = '<p class="hint">Home feed abhi nahi mila. Search try karo.</p>'; return; }
+    r.data.forEach((s) => { feed.insertAdjacentHTML('beforeend', `<h2 style="font-size:17px">${esc(s.title)}</h2>`); feed.appendChild(grid(s.items)); });
   },
   search(el) {
-    el.innerHTML = '<div class="searchbar"><input id="q" placeholder="Gaana, artist ya album search karo..." autocomplete="off"><div id="sugg"></div></div><div id="results"></div>';
-    const q = $('q'); let t;
-    q.focus();
+    el.innerHTML = '<div class="searchbar"><input id="q" placeholder="Gaana, artist, album ya playlist search karo..." autocomplete="off"><div id="sugg"></div></div><div class="chips" id="stabs" style="margin-top:12px">' + ['song:Songs', 'album:Albums', 'artist:Artists', 'playlist:Playlists'].map((t) => { const [k, n] = t.split(':'); return `<button class="chip ${lastSearch.type === k ? 'on' : ''}" data-t="${k}">${n}</button>`; }).join('') + '</div><div id="results"></div>';
+    const q = $('q'); let t; q.focus();
     q.onkeydown = (e) => { if (e.key === 'Enter') { $('sugg').innerHTML = ''; doSearch(q.value); } };
+    $('stabs').querySelectorAll('.chip').forEach((c) => (c.onclick = () => { lastSearch.type = c.dataset.t; $('stabs').querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); if (q.value.trim()) doSearch(q.value); }));
     q.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
       if (q.value.length < 2) { $('sugg').innerHTML = ''; return; }
       const r = await window.api.suggest(q.value); if (!r.ok) return;
       $('sugg').innerHTML = r.data.map((x) => `<div>${esc(x)}</div>`).join('');
       $('sugg').querySelectorAll('div').forEach((d) => (d.onclick = () => { q.value = d.textContent; $('sugg').innerHTML = ''; doSearch(q.value); }));
     }, 150); };
-    if (lastSearch.q) { q.value = lastSearch.q; list($('results'), lastSearch.items); }
+    if (lastSearch.q) { q.value = lastSearch.q; renderResults(); }
   },
   library(el) {
-    el.innerHTML = '<h2>Library</h2><div class="chips"><button class="chip on" data-t="liked">Liked</button><button class="chip" data-t="history">History</button><button class="chip" data-t="queue">Queue</button></div><div id="lib"></div>';
+    el.innerHTML = '<h2>Library</h2><div class="chips"><button class="chip on" data-t="liked">Liked</button><button class="chip" data-t="playlists">Playlists</button><button class="chip" data-t="downloads">Downloads</button><button class="chip" data-t="history">History</button><button class="chip" data-t="queue">Queue</button></div><div id="lib"></div>';
     const show = (t) => { el.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c.dataset.t === t));
-      const box = $('lib'); box.innerHTML = ''; list(box, t === 'liked' ? data.liked : t === 'history' ? data.history : queue); };
-    el.querySelectorAll('.chip').forEach((c) => (c.onclick = () => show(c.dataset.t))); show('liked');
+      const box = $('lib'); box.innerHTML = '';
+      if (t === 'liked') list(box, data.liked);
+      else if (t === 'history') list(box, data.history);
+      else if (t === 'queue') list(box, queue);
+      else if (t === 'downloads') list(box, Object.keys(data.downloads).map((id) => (data.downloadMeta || {})[id]).filter(Boolean));
+      else playlistsView(box); };
+    el.querySelectorAll('.chip').forEach((c) => (c.onclick = () => show(c.dataset.t))); show(libTab);
   },
   settings: renderSettings,
 };
-let lastSearch = { q: '', items: [] };
+let libTab = 'liked';
+function playlistsView(box) {
+  const names = Object.keys(data.playlists);
+  box.innerHTML = `<div class="row"><input type="text" id="npl2" placeholder="Nayi playlist ka naam"><button class="chip on" id="mk2">＋ Banao</button></div>`;
+  box.querySelector('#mk2').onclick = () => { const n = box.querySelector('#npl2').value.trim(); if (n && !data.playlists[n]) { data.playlists[n] = []; save(); playlistsView(box); } };
+  names.forEach((n) => {
+    const d = document.createElement('div'); d.innerHTML = `<h2 style="font-size:17px">${esc(n)} <small class="hint">${data.playlists[n].length} gaane</small> <button class="chip" data-a="p">▶</button> <button class="chip" data-a="r">Rename</button> <button class="chip" data-a="d">Delete</button></h2>`;
+    const inner = document.createElement('div'); list(inner, data.playlists[n], { remove: (s) => { data.playlists[n] = data.playlists[n].filter((x) => x.id !== s.id); save(); playlistsView(box); } });
+    d.appendChild(inner); box.appendChild(d);
+    d.querySelector('[data-a=p]').onclick = () => data.playlists[n].length && playList(data.playlists[n], 0);
+    d.querySelector('[data-a=d]').onclick = () => { delete data.playlists[n]; save(); playlistsView(box); };
+    d.querySelector('[data-a=r]').onclick = () => modal(`<b>Naya naam</b><div class="row"><input type="text" id="rn" value="${esc(n)}"><button class="chip on" id="rk">OK</button></div>`, (b, close) => {
+      b.querySelector('#rk').onclick = () => { const nn = b.querySelector('#rn').value.trim(); if (nn && !data.playlists[nn]) { data.playlists[nn] = data.playlists[n]; delete data.playlists[n]; save(); close(); playlistsView(box); } }; });
+  });
+}
+let lastSearch = { q: '', type: 'song', items: [] };
+function renderResults() {
+  const box = $('results'); if (!box) return; box.innerHTML = '';
+  if (lastSearch.type === 'song') list(box, lastSearch.items); else box.appendChild(grid(lastSearch.items));
+  if (!lastSearch.items.length) box.innerHTML = '<p class="hint">Kuch nahi mila.</p>';
+}
 async function doSearch(q) {
   q = q.trim(); if (!q) return; const box = $('results'); box.innerHTML = '<p class="hint">Dhoondh raha hoon...</p>';
-  const r = await window.api.search(q); box.innerHTML = '';
+  const r = lastSearch.type === 'song' ? await window.api.search(q) : await window.api.searchType(q, lastSearch.type);
   if (!r.ok) { box.innerHTML = `<p class="hint">Error: ${esc(r.error)}</p>`; return; }
-  lastSearch = { q, items: r.data }; list(box, r.data);
-  r.data.slice(0, 3).forEach((s) => window.api.prefetch(s.id)); // top results start instantly
+  lastSearch.q = q; lastSearch.items = r.data; renderResults();
+  if (lastSearch.type === 'song') r.data.slice(0, 3).forEach((s) => window.api.prefetch(s.id, QUAL()));
 }
 let current = 'home';
-function go(p) { current = p; document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === p)); pages[p]($('page')); }
+function go(p) { current = p; if (p !== 'detail') lastPage = p; document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === p)); pages[p]($('page')); $('content').scrollTop = 0; }
+
+// ---------- sleep timer ----------
+let sleepT = null, sleepEnd = 0;
+function setSleep(min) {
+  clearTimeout(sleepT); sleepT = null; sleepEnd = 0;
+  if (!min) { toast('Sleep timer band'); return; }
+  sleepEnd = Date.now() + min * 60000;
+  sleepT = setTimeout(() => { audio.pause(); sleepEnd = 0; toast('Sleep timer: music band'); }, min * 60000);
+  toast(`Music ${min} minute me band hoga`);
+}
 
 // ---------- settings page ----------
 function renderSettings(el) {
   const row = (title, sub, control) => `<div class="row"><div>${title}<small>${sub || ''}</small></div><div>${control}</div></div>`;
   const sw = (k) => `<input type="checkbox" class="sw" data-k="${k}" ${S()[k] ? 'checked' : ''}>`;
   const colors = ['#d0bcff', '#9ccc65', '#ffb4ab', '#80cbc4', '#ffcc80', '#90caf9', '#f48fb1', '#ffffff'];
+  const bands = ['60Hz', '230Hz', '910Hz', '3.6kHz', '14kHz'];
   el.innerHTML = `<h2>Settings</h2>
   <div class="setgroup"><h4>Appearance</h4>
     ${row('Theme', 'Dark, Light, Pure black ya system', `<select data-k="theme">${['dark', 'light', 'black', 'system'].map((t) => `<option ${S().theme === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
@@ -210,30 +332,41 @@ function renderSettings(el) {
     ${row('Queue panel', 'Side me queue dikhao', sw('showQueue'))}
   </div>
   <div class="setgroup"><h4>Player and audio</h4>
+    ${row('Audio quality', 'High: best bitrate. Low: kam data', `<select data-k="audioQuality">${['high', 'low'].map((t) => `<option ${S().audioQuality === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
     ${row('Volume normalization', 'Alag gaano ki awaaz barabar rakhe', sw('normalize'))}
     ${row('Skip silence', 'Gaane ke beech ki khaali jagah chhod de', sw('skipSilence'))}
     ${row('Tempo', S().tempo + 'x', `<input type="range" min="0.5" max="2" step="0.05" data-k="tempo" value="${S().tempo}">`)}
     ${row('Keep pitch when changing tempo', '', sw('pitchLock'))}
+    ${row('Equalizer', 'On karke 5 bands set karo', sw('eqOn'))}
+    ${bands.map((b, i) => row(b, S().eq[i] + ' dB', `<input type="range" min="-12" max="12" step="1" data-eq="${i}" value="${S().eq[i]}">`)).join('')}
     ${row('Auto queue', 'Queue khatam hone par milte-julte gaane jode', sw('autoRelated'))}
     ${row('Lyrics', 'Gaana chalte hi lyrics dhoondhe', sw('lyricsAuto'))}
     ${row('Media keys', 'Keyboard ke play/next/prev keys (restart ke baad)', sw('mediaKeys'))}
+    ${row('Sleep timer', sleepEnd ? 'Chalu hai' : 'Band', `<select id="sleepsel">${[[0, 'Off'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '60 min'], [120, '2 ghante']].map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>`)}
   </div>
   <div class="setgroup"><h4>Privacy and storage</h4>
     ${row('Save listening history', '', sw('saveHistory'))}
     ${row('Remember queue', 'App band karke kholo to queue wahi mile', sw('rememberQueue'))}
     ${row('Clear history', data.history.length + ' gaane', '<button class="chip" id="clrh">Clear</button>')}
     ${row('Clear cache', 'Stream links aur image cache hataye', '<button class="chip" id="clrc">Clear</button>')}
+    ${row('Backup', 'Likes, playlists, history, settings ek file me save karo', '<button class="chip" id="bk">Backup</button>')}
+    ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
   </div>
   <div class="setgroup"><h4>About</h4>
-    ${row('OpenTune Windows 0.1.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254 (github.com/Arturo254/OpenTune). Not affiliated with YouTube or Google.', '')}
+    ${row('OpenTune Windows 0.2.0', 'Free, open-source (GPL-3.0). Inspired by OpenTune by Arturo254. Not affiliated with YouTube or Google.', '<button class="chip" id="gh">GitHub</button>')}
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
     save(); applyTheme(); applyAudio(); if (k === 'fontSize' || k === 'tempo') renderSettingsKeepScroll();
   }));
+  el.querySelectorAll('[data-eq]').forEach((c) => (c.oninput = () => { S().eq[+c.dataset.eq] = +c.value; save(); applyAudio(); c.closest('.row').querySelector('small').textContent = c.value + ' dB'; }));
   el.querySelectorAll('[data-c]').forEach((s) => (s.onclick = () => { S().accent = s.dataset.c; save(); applyTheme(); renderSettings(el); }));
+  $('sleepsel').onchange = (e) => setSleep(+e.target.value);
   $('clrh').onclick = () => { data.history = []; save(); renderSettings(el); };
-  $('clrc').onclick = async () => { await window.api.clearCache(); status('Cache clear ho gaya'); setTimeout(status, 2000); };
+  $('clrc').onclick = async () => { await window.api.clearCache(); toast('Cache clear ho gaya'); };
+  $('bk').onclick = async () => { const r = await window.api.backup(JSON.stringify({ ...data, queue: [], downloads: {}, downloadMeta: {} }, null, 1)); toast(r.ok && r.data ? 'Backup save ho gaya' : 'Backup cancel'); };
+  $('rs').onclick = async () => { const r = await window.api.restore(); if (!r.ok || !r.data) return; try { const d = JSON.parse(r.data); data = { ...data, ...d, settings: { ...DEFAULTS, ...d.settings }, downloads: data.downloads, downloadMeta: data.downloadMeta }; save(); applyTheme(); applyAudio(); toast('Restore ho gaya'); renderSettings(el); } catch { toast('Ye backup file sahi nahi hai'); } };
+  $('gh').onclick = () => window.api.openExternal('https://github.com/Arturo254/OpenTune');
 }
 function renderSettingsKeepScroll() { const c = $('content'), y = c.scrollTop; renderSettings($('page')); c.scrollTop = y; }
 
