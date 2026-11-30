@@ -38,7 +38,7 @@ async function openUpstream(id, q, range) {
     catch (e) { errs.push(e.message); break; }
     try {
       const r = await fetch(info.url, { headers: { 'User-Agent': UAS[info.via] || WEB_UA, Range: range || 'bytes=0-', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/' } });
-      if (r.ok || r.status === 206) return { r, info };
+      if (r.ok || r.status === 206) { if (n > 0) urlCache.set(id + q, { t: Date.now(), p: Promise.resolve(info) }); backend().then((b) => b.setPreferred && b.setPreferred(info.via)).catch(() => {}); return { r, info }; }
       errs.push(info.via + ' HTTP ' + r.status);
     } catch (e) { errs.push(info.via + ' ' + e.message); }
     excl.push(info.via); urlCache.delete(id + q);
@@ -128,7 +128,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('stream', wrap(async (id, q) => { const info = await cachedStream(id, q); return { url: `http://127.0.0.1:${proxyPort}/s?id=${encodeURIComponent(id)}&q=${q === 'low' ? 'low' : 'best'}`, via: info.via, mime: info.mime }; }));
   ipcMain.handle('stream-direct', wrap(async (id, q) => { const i = await cachedStream(id, q); return { url: i.url, via: i.via, mime: i.mime }; }));
   ipcMain.handle('proxy-diag', wrap(async (id) => `proxy port ${proxyPort}; ${proxyLog.get(id) || 'proxy was never called for this song'}`));
-  ipcMain.handle('prefetch', wrap(async (id, q) => { cachedStream(id, q).catch(() => {}); return true; }));
+  ipcMain.handle('prefetch', wrap(async (id, q) => { (async () => { try { const { r } = await openUpstream(id, q || 'best', 'bytes=0-1'); try { await r.body?.cancel(); } catch {} } catch {} })(); return true; }));
   ipcMain.handle('searchType', wrap(async (q, t) => (await backend()).searchType(q, t)));
   ipcMain.handle('auth:start', wrap(async () => {
     const b = await backend();
