@@ -197,10 +197,11 @@ function ytdlpUrl(videoId) {
 }
 
 // Try several InnerTube clients, then fall back to yt-dlp if the user has it installed.
-export async function streamUrl(videoId, quality = 'best') {
+export async function streamUrl(videoId, quality = 'best', exclude = []) {
   const y = await yt();
   const errors = [];
   for (const client of ['ANDROID_VR', 'IOS', 'TV', 'ANDROID', 'YTMUSIC', 'WEB']) {
+    if (exclude.includes(client)) continue;
     try {
       const info = await y.getBasicInfo(videoId, { client });
       const f = info.chooseFormat({ type: 'audio', quality: quality === 'low' ? 'bestefficiency' : 'best' });
@@ -208,8 +209,21 @@ export async function streamUrl(videoId, quality = 'best') {
       if (url) return { url, via: client, mime: f.mime_type };
     } catch (e) { errors.push(`${client}: ${e.message}`); }
   }
-  try { return { url: await ytdlpUrl(videoId), via: 'yt-dlp', mime: 'audio/mp4' }; }
-  catch (e) { errors.push(`yt-dlp: ${e.message}`); }
+  if (!exclude.includes('yt-dlp')) {
+    try { return { url: await ytdlpUrl(videoId), via: 'yt-dlp', mime: 'audio/mp4' }; }
+    catch (e) { errors.push(`yt-dlp: ${String(e.message).slice(0, 60)}`); }
+  }
+  if (!exclude.includes('piped')) {
+    for (const base of ['https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://api.piped.private.coffee']) {
+      try {
+        const r = await fetch(`${base}/streams/${videoId}`, { signal: AbortSignal.timeout(8000) });
+        if (!r.ok) continue;
+        const j = await r.json();
+        const a = (j.audioStreams || []).filter((s) => s.url && !/webm/.test(s.mimeType || '')).sort((x, z) => z.bitrate - x.bitrate)[0] || (j.audioStreams || [])[0];
+        if (a) return { url: a.url, via: 'piped', mime: a.mimeType || 'audio/mp4' };
+      } catch (e) { errors.push(`piped: ${String(e.message).slice(0, 40)}`); }
+    }
+  }
   throw new Error('Stream nahi mila. ' + errors.join(' | '));
 }
 
