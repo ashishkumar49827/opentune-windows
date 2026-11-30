@@ -70,6 +70,7 @@ function startProxy() {
     srv.listen(0, '127.0.0.1', () => { proxyPort = srv.address().port; resolve(); });
   });
 }
+try { app.setPath('userData', path.join(app.getPath('appData'), 'OpenTune Windows')); } catch {}
 const storePath = () => path.join(app.getPath('userData'), 'opentune-data.json');
 function readStore() { try { return JSON.parse(fs.readFileSync(storePath(), 'utf8')); } catch { return {}; } }
 
@@ -88,7 +89,7 @@ async function backend() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1100, height: 720, minWidth: 800, minHeight: 560,
-    backgroundColor: '#121212', title: 'OpenTune Windows',
+    backgroundColor: '#121212', title: 'Moxilist',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   Menu.setApplicationMenu(null);
