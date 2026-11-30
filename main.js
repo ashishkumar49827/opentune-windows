@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const urlCache = new Map();
 const TTL = 5 * 3600 * 1000;
 function cachedStream(id, quality = 'best') {
+  if (process.env.OT_TEST_URL) return Promise.resolve({ url: process.env.OT_TEST_URL, via: 'WEB', mime: 'audio/mp4' });
   const key = id + quality;
   const hit = urlCache.get(key);
   if (hit && Date.now() - hit.t < TTL) return hit.p;
@@ -14,6 +15,54 @@ function cachedStream(id, quality = 'best') {
   urlCache.set(key, { t: Date.now(), p });
   p.catch(() => urlCache.delete(key));
   return p;
+}
+// Local stream proxy: the player loads http://127.0.0.1:PORT/s?id=..., and this fetches the real
+// googlevideo URL with the right headers (User-Agent, Range) and adds CORS. This is what makes playback work
+// from a home connection, where a direct <audio src> load of a googlevideo link often fails (403 / CORS).
+const http = require('node:http');
+const { Readable } = require('node:stream');
+let proxyPort = 0;
+const WEB_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+const UAS = {
+  ANDROID_VR: 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+  IOS: 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)',
+  ANDROID: 'com.google.android.youtube/19.44.38 (Linux; U; Android 11) gzip',
+};
+async function openUpstream(id, q, range) {
+  const excl = [];
+  let lastErr = 'no source';
+  for (let n = 0; n < 5; n++) {
+    let info;
+    try { info = n === 0 ? await cachedStream(id, q) : await (await backend()).streamUrl(id, q, excl); }
+    catch (e) { lastErr = e.message; break; }
+    try {
+      const r = await fetch(info.url, { headers: { 'User-Agent': UAS[info.via] || WEB_UA, Range: range || 'bytes=0-', Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/' } });
+      if (r.ok || r.status === 206) return { r, info };
+      lastErr = info.via + ' HTTP ' + r.status;
+    } catch (e) { lastErr = info.via + ' ' + e.message; }
+    excl.push(info.via); urlCache.delete(id + q);
+  }
+  throw new Error(lastErr);
+}
+function startProxy() {
+  return new Promise((resolve) => {
+    const srv = http.createServer(async (req, res) => {
+      const u = new URL(req.url, 'http://x');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      if (u.pathname !== '/s') { res.writeHead(404); return res.end(); }
+      try {
+        const { r } = await openUpstream(u.searchParams.get('id'), u.searchParams.get('q') || 'best', req.headers.range);
+        const h = { 'Accept-Ranges': 'bytes', 'Content-Type': (r.headers.get('content-type') || 'audio/mp4') };
+        for (const k of ['content-length', 'content-range']) if (r.headers.get(k)) h[k] = r.headers.get(k);
+        res.writeHead(r.status, h);
+        const body = Readable.fromWeb(r.body);
+        res.on('close', () => body.destroy());
+        body.on('error', () => res.destroy());
+        body.pipe(res);
+      } catch (e) { res.writeHead(502); res.end(String(e.message)); }
+    });
+    srv.listen(0, '127.0.0.1', () => { proxyPort = srv.address().port; resolve(); });
+  });
 }
 const storePath = () => path.join(app.getPath('userData'), 'opentune-data.json');
 function readStore() { try { return JSON.parse(fs.readFileSync(storePath(), 'utf8')); } catch { return {}; } }
@@ -64,12 +113,13 @@ function wrap(fn) {
   };
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  await startProxy();
   patchHeaders();
   allowCors();
   ipcMain.handle('search', wrap(async (q) => (await backend()).search(q)));
   ipcMain.handle('suggest', wrap(async (q) => (await backend()).suggestions(q)));
-  ipcMain.handle('stream', wrap(async (id, q) => cachedStream(id, q)));
+  ipcMain.handle('stream', wrap(async (id, q) => { const info = await cachedStream(id, q); return { url: `http://127.0.0.1:${proxyPort}/s?id=${encodeURIComponent(id)}&q=${q === 'low' ? 'low' : 'best'}`, via: info.via, mime: info.mime }; }));
   ipcMain.handle('prefetch', wrap(async (id, q) => { cachedStream(id, q).catch(() => {}); return true; }));
   ipcMain.handle('searchType', wrap(async (q, t) => (await backend()).searchType(q, t)));
   ipcMain.handle('auth:start', wrap(async () => {
@@ -91,8 +141,7 @@ app.whenReady().then(() => {
     const info = await cachedStream(id, q);
     const dir = path.join(app.getPath('userData'), 'downloads'); fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, id + '.m4a');
-    const r = await fetch(info.url, { headers: { Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/', 'User-Agent': 'Mozilla/5.0' } });
-    if (!r.ok) throw new Error('Download fail: HTTP ' + r.status);
+    const { r } = await openUpstream(id, q || 'best', 'bytes=0-');
     fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
     return require('node:url').pathToFileURL(file).href;
   }));
