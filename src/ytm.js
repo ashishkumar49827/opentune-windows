@@ -201,10 +201,17 @@ function ytdlpUrl(videoId) {
 }
 
 // Try several InnerTube clients, then fall back to yt-dlp if the user has it installed.
+let preferred = '';
+export function setPreferred(v) { preferred = v || ''; }
 export async function streamUrl(videoId, quality = 'best', exclude = []) {
   const y = await yt();
   const errors = [];
-  for (const client of ['ANDROID_VR', 'IOS', 'TV', 'ANDROID', 'YTMUSIC', 'WEB']) {
+  if (preferred === 'yt-dlp' && !exclude.includes('yt-dlp')) {
+    try { return { url: await ytdlpUrl(videoId), via: 'yt-dlp', mime: 'audio/mp4' }; } catch (e) { errors.push('yt-dlp: ' + String(e.message).slice(0, 80)); }
+  }
+  const order = ['ANDROID_VR', 'IOS', 'TV', 'ANDROID', 'YTMUSIC', 'WEB'];
+  if (order.includes(preferred)) order.unshift(...order.splice(order.indexOf(preferred), 1));
+  for (const client of order) {
     if (exclude.includes(client)) continue;
     try {
       const info = await y.getBasicInfo(videoId, { client });
