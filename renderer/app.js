@@ -95,7 +95,7 @@ async function playAt(i, cross) {
   if (cross && S().fade) ghostOut(Math.min(S().fade, 12));
   const token = ++playToken; loadingFlow = true;
   idx = i; const s = queue[i]; renderQueue(); updateMeta(s);
-  status('Load ho raha hai...');
+  status('Loading...');
   let url = data.downloads[s.id];
   if (!url) {
     const r = useDirect ? await window.api.streamDirect(s.id, S().audioQuality === 'low' ? 'low' : 'best') : await window.api.stream(s.id, S().audioQuality === 'low' ? 'low' : 'best');
@@ -109,7 +109,7 @@ async function playAt(i, cross) {
   const tryPlay = async () => { for (let k = 0; k < 3; k++) { try { await audio.play(); return ''; } catch (e) { if (e.name !== 'AbortError' || token !== playToken) return e.message; await new Promise((r) => setTimeout(r, 300)); } } return 'interrupted 3x'; };
   { const e1 = await tryPlay(); if (token !== playToken) return; if (!e1) { ok = true; status(''); } else perr = 'proxy play: ' + e1; }
   if (!ok && token === playToken) {
-    status('Proxy se nahi chala, direct try kar raha hoon...');
+    status('Proxy failed, trying direct stream...');
     const d = await window.api.streamDirect(s.id, QUAL());
     if (token === playToken && d.ok) {
       audio.src = d.data.url;
@@ -117,7 +117,7 @@ async function playAt(i, cross) {
     } else if (!d.ok) perr += ' | direct: ' + d.error;
   }
   if (token === playToken) loadingFlow = false;
-  if (!ok && token === playToken) { status('Play nahi hua. Details dekho.'); diagnose(perr); }
+  if (!ok && token === playToken) { status('Could not play this song. See details.'); diagnose(perr); }
   data.stats.plays[s.id] = (data.stats.plays[s.id] || 0) + 1;
   { const days = (data.stats.days = data.stats.days || []); const t = new Date().toDateString(); if (!days.includes(t)) { days.push(t); if (days.length > 400) days.shift(); } }
   s.artist.split(', ').filter(Boolean).forEach((n) => (data.stats.artists[n] = (data.stats.artists[n] || 0) + 1));
@@ -170,10 +170,10 @@ function parseLrc(t) { return t.split('\n').map((l) => { const m = l.match(/^\[(
 async function loadLyrics(s) {
   lrc = []; $('lyrics').textContent = '-';
   const r = await window.api.lyrics(s.title, s.artist);
-  if (!r.ok || !r.data) { $('lyrics').textContent = 'Lyrics nahi mile'; return; }
+  if (!r.ok || !r.data) { $('lyrics').textContent = 'Lyrics not found'; return; }
   $('lyl').textContent = r.data.synced ? 'LYRICS • SYNCED' : 'LYRICS';
   if (r.data.synced) { lrc = parseLrc(r.data.synced); $('lyrics').innerHTML = lrc.map((l, i) => `<div data-i="${i}">${esc(l.x) || '&nbsp;'}</div>`).join(''); }
-  else $('lyrics').textContent = r.data.plain || 'Lyrics nahi mile';
+  else $('lyrics').textContent = r.data.plain || 'Lyrics not found';
 }
 
 // ---------- UI pieces ----------
@@ -198,8 +198,8 @@ function songMenu(s) {
     <div class="row" data-m="radio" style="cursor:pointer">Start radio</div>`, (box, close) => {
     box.querySelectorAll('[data-m]').forEach((el) => (el.onclick = async () => {
       const k = el.dataset.m; close();
-      if (k === 'next') { queue.splice(idx + 1, 0, s); renderQueue(); toast('Next me jud gaya'); }
-      else if (k === 'queue') { queue.push(s); renderQueue(); toast('Queue me jud gaya'); }
+      if (k === 'next') { queue.splice(idx + 1, 0, s); renderQueue(); toast('Will play next'); }
+      else if (k === 'queue') { queue.push(s); renderQueue(); toast('Added to queue'); }
       else if (k === 'pl') addToPlaylistDialog(s);
       else if (k === 'dl') toggleDownload(s);
       else if (k === 'radio') { playList([s], 0); autoQueue(s); }
@@ -207,18 +207,18 @@ function songMenu(s) {
   });
 }
 async function toggleDownload(s) {
-  if (data.downloads[s.id]) { await window.api.undownload(s.id); delete data.downloads[s.id]; save(); toast('Download hata diya'); if (current === 'library') go('library'); return; }
-  status('Download ho raha hai: ' + s.title);
+  if (data.downloads[s.id]) { await window.api.undownload(s.id); delete data.downloads[s.id]; save(); toast('Download removed'); if (current === 'library') go('library'); return; }
+  status('Downloading: ' + s.title);
   const r = await window.api.download(s.id, QUAL());
   if (!r.ok) { status(r.error.slice(0, 150)); return; }
-  data.downloads[s.id] = r.data; data.downloadMeta = data.downloadMeta || {}; data.downloadMeta[s.id] = s; save(); toast('Download ho gaya, ab offline chalega');
+  data.downloads[s.id] = r.data; data.downloadMeta = data.downloadMeta || {}; data.downloadMeta[s.id] = s; save(); toast('Downloaded, plays offline now');
 }
 function addToPlaylistDialog(s) {
   const names = Object.keys(data.playlists);
-  modal(`<b>Playlist me jodo</b>${names.map((n) => `<div class="row" data-n="${esc(n)}" style="cursor:pointer">${esc(n)} <small>${data.playlists[n].length}</small></div>`).join('')}
-    <div class="row"><input type="text" id="npl" placeholder="Nayi playlist ka naam"><button class="chip" id="mk">Banao</button></div>`, (box, close) => {
-    box.querySelectorAll('[data-n]').forEach((el) => (el.onclick = () => { const n = el.dataset.n; if (!data.playlists[n].some((x) => x.id === s.id)) data.playlists[n].push(s); save(); close(); toast('Jud gaya: ' + n); }));
-    box.querySelector('#mk').onclick = () => { const n = box.querySelector('#npl').value.trim(); if (!n) return; data.playlists[n] = data.playlists[n] || []; data.playlists[n].push(s); save(); close(); toast('Playlist ban gayi: ' + n); };
+  modal(`<b>Add to playlist</b>${names.map((n) => `<div class="row" data-n="${esc(n)}" style="cursor:pointer">${esc(n)} <small>${data.playlists[n].length}</small></div>`).join('')}
+    <div class="row"><input type="text" id="npl" placeholder="New playlist name"><button class="chip" id="mk">Create</button></div>`, (box, close) => {
+    box.querySelectorAll('[data-n]').forEach((el) => (el.onclick = () => { const n = el.dataset.n; if (!data.playlists[n].some((x) => x.id === s.id)) data.playlists[n].push(s); save(); close(); toast('Added to ' + n); }));
+    box.querySelector('#mk').onclick = () => { const n = box.querySelector('#npl').value.trim(); if (!n) return; data.playlists[n] = data.playlists[n] || []; data.playlists[n].push(s); save(); close(); toast('Playlist created: ' + n); };
   });
 }
 
@@ -239,7 +239,7 @@ function toggleLike(s) {
   if (liked().has(s.id)) data.liked = data.liked.filter((x) => x.id !== s.id); else data.liked.unshift(s);
   save(); if (queue[idx]?.id === s.id) updateMeta(s);
 }
-function list(el, items, opts) { items.forEach((s, i) => el.appendChild(songRow(s, items, i, opts))); if (!items.length) el.innerHTML = '<p class="hint">Yaha abhi kuch nahi hai.</p>'; }
+function list(el, items, opts) { items.forEach((s, i) => el.appendChild(songRow(s, items, i, opts))); if (!items.length) el.innerHTML = '<p class="hint">Nothing here yet.</p>'; }
 
 function card(x) {
   const c = document.createElement('div'); c.className = 'card';
@@ -250,8 +250,8 @@ function card(x) {
 function grid(items) { const g = document.createElement('div'); g.className = 'grid'; items.forEach((x) => g.appendChild(card(x))); return g; }
 
 async function openDetail(kind, id) {
-  current = 'detail'; const el = $('page'); el.innerHTML = '<p class="hint">Load ho raha hai...</p>';
-  const back = '<button class="chip" id="back">← Wapas</button>';
+  current = 'detail'; const el = $('page'); el.innerHTML = '<p class="hint">Loading...</p>';
+  const back = '<button class="chip" id="back">← Back</button>';
   if (kind === 'artist') {
     const r = await window.api.artist(id);
     if (!r.ok) { el.innerHTML = back + `<p class="hint">Error: ${esc(r.error)}</p>`; $('back').onclick = () => go(lastPage); return; }
@@ -266,15 +266,15 @@ async function openDetail(kind, id) {
     $('back').onclick = () => go(lastPage); list($('dl'), d.songs, { noAuto: true });
     $('pa').onclick = () => playList(d.songs, 0);
     $('ps').onclick = () => { shuffle = true; $('shuffle').className = 'on'; playList(d.songs, Math.floor(Math.random() * d.songs.length)); };
-    $('pq').onclick = () => { queue.push(...d.songs); renderQueue(); toast('Queue me jude'); };
+    $('pq').onclick = () => { queue.push(...d.songs); renderQueue(); toast('Added to queue'); };
     $('pd').onclick = async () => { for (const s of d.songs) { if (!data.downloads[s.id]) await toggleDownload(s); } };
   }
 }
 
 async function openMood(x) {
-  current = 'detail'; const el = $('page'); el.innerHTML = '<p class="hint">Load ho raha hai...</p>';
+  current = 'detail'; const el = $('page'); el.innerHTML = '<p class="hint">Loading...</p>';
   const r = await window.api.mood(x.id);
-  el.innerHTML = '<button class="chip" id="back">← Wapas</button><h2>' + esc(x.title) + '</h2>'; $('back').onclick = () => go(lastPage);
+  el.innerHTML = '<button class="chip" id="back">← Back</button><h2>' + esc(x.title) + '</h2>'; $('back').onclick = () => go(lastPage);
   if (!r.ok) { el.insertAdjacentHTML('beforeend', `<p class="hint">Error: ${esc(r.error)}</p>`); return; }
   r.data.forEach((s) => { el.insertAdjacentHTML('beforeend', `<h2 style="font-size:17px">${esc(s.title)}</h2>`); el.appendChild(grid(s.items)); });
 }
@@ -283,7 +283,7 @@ async function openMood(x) {
 let lastPage = 'home';
 const pages = {
   async explore(el) {
-    el.innerHTML = '<h2>Explore</h2><p class="hint">Load ho raha hai...</p>';
+    el.innerHTML = '<h2>Explore</h2><p class="hint">Loading...</p>';
     const r = await window.api.explore(); if (current !== 'explore') return;
     el.innerHTML = '<h2>Explore</h2>';
     if (!r.ok) { el.insertAdjacentHTML('beforeend', `<p class="hint">Error: ${esc(r.error)}</p>`); return; }
@@ -324,7 +324,7 @@ const pages = {
       pool.slice(1, 11).forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b><small>${esc(pc(s))}</small>`; d.onclick = () => playList(pool, i + 1); $('tl').appendChild(d); });
       const rec = data.history.slice(0, 8);
       rec.forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small>`; d.onclick = () => playList(rec, i); $('rp').appendChild(d); });
-    } else el.insertAdjacentHTML('beforeend', '<p class="hint">Gaane sunoge to yaha Speed dial, Featured track aur Recently played dikhenge.</p>');
+    } else el.insertAdjacentHTML('beforeend', '<p class="hint">Play some songs and your Speed dial, Featured track and Recently played will show up here.</p>');
     el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Your Genres</h2></div><div class="chips" id="gen">' + ['Pop', 'Hip Hop', 'Electronic', 'R&B', 'Chill', 'Indie', 'Punjabi', 'Bollywood', 'Bhojpuri'].map((q) => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('') + '</div>');
     $('gen').querySelectorAll('.chip').forEach((b) => (b.onclick = () => { go('search'); $('q').value = b.dataset.q + ' songs'; doSearch(b.dataset.q + ' songs'); }));
     if (data.history.length) {
@@ -333,14 +333,14 @@ const pages = {
       qs.forEach((s, k) => $('qp').appendChild(songRow(s, qs, k, {})));
       $('qpall').onclick = () => openLib('history');
     }
-    el.insertAdjacentHTML('beforeend', '<div id="feed"><p class="hint">Aapke liye music load ho raha hai...</p></div>');
+    el.insertAdjacentHTML('beforeend', '<div id="feed"><p class="hint">Loading music for you...</p></div>');
     const r = await window.api.home(); if (current !== 'home') return;
     const feed = $('feed'); feed.innerHTML = '';
-    if (!r.ok || !r.data.length) { feed.innerHTML = '<p class="hint">Home feed abhi nahi mila. Search try karo.</p>'; return; }
+    if (!r.ok || !r.data.length) { feed.innerHTML = '<p class="hint">Could not load the home feed. Try Search.</p>'; return; }
     r.data.forEach((s) => { feed.insertAdjacentHTML('beforeend', `<div class="sec"><h2>${esc(s.title)}</h2></div>${s.kicker ? `<div class="kick">${esc(s.kicker)}</div>` : ''}`); const sh = grid(s.items); sh.className = 'shelf'; feed.appendChild(sh); });
   },
   search(el) {
-    el.innerHTML = '<div class="searchbar"><input id="q" placeholder="Gaana, artist, album ya playlist search karo..." autocomplete="off"><div id="sugg"></div></div><div class="chips" id="stabs" style="margin-top:12px">' + ['song:Songs', 'album:Albums', 'artist:Artists', 'playlist:Playlists'].map((t) => { const [k, n] = t.split(':'); return `<button class="chip ${lastSearch.type === k ? 'on' : ''}" data-t="${k}">${n}</button>`; }).join('') + '</div><div id="results"></div>';
+    el.innerHTML = '<div class="searchbar"><input id="q" placeholder="Search songs, artists, albums or playlists..." autocomplete="off"><div id="sugg"></div></div><div class="chips" id="stabs" style="margin-top:12px">' + ['song:Songs', 'album:Albums', 'artist:Artists', 'playlist:Playlists'].map((t) => { const [k, n] = t.split(':'); return `<button class="chip ${lastSearch.type === k ? 'on' : ''}" data-t="${k}">${n}</button>`; }).join('') + '</div><div id="results"></div>';
     const q = $('q'); let t; q.focus();
     q.onkeydown = (e) => { if (e.key === 'Enter') { $('sugg').innerHTML = ''; doSearch(q.value); } };
     $('stabs').querySelectorAll('.chip').forEach((c) => (c.onclick = () => { lastSearch.type = c.dataset.t; $('stabs').querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); if (q.value.trim()) doSearch(q.value); }));
@@ -360,7 +360,7 @@ const pages = {
       else if (t === 'history') list(box, data.history);
       else if (t === 'queue') list(box, queue);
       else if (t === 'stats') statsView(box);
-      else if (t === 'yt') { box.innerHTML = '<p class="hint">Load ho raha hai...</p>'; window.api.library().then((r) => { box.innerHTML = ''; if (!r.ok) { box.innerHTML = `<p class="hint">${esc(r.error)}</p>`; return; } r.data.forEach((s) => { box.insertAdjacentHTML('beforeend', `<h2 style="font-size:17px">${esc(s.title)}</h2>`); box.appendChild(s.items.length ? grid(s.items) : Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Library khaali hai.' })); }); }); }
+      else if (t === 'yt') { box.innerHTML = '<p class="hint">Loading...</p>'; window.api.library().then((r) => { box.innerHTML = ''; if (!r.ok) { box.innerHTML = `<p class="hint">${esc(r.error)}</p>`; return; } r.data.forEach((s) => { box.insertAdjacentHTML('beforeend', `<h2 style="font-size:17px">${esc(s.title)}</h2>`); box.appendChild(s.items.length ? grid(s.items) : Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Your library is empty.' })); }); }); }
       else if (t === 'downloads') list(box, Object.keys(data.downloads).map((id) => (data.downloadMeta || {})[id]).filter(Boolean));
       else playlistsView(box); };
     el.querySelectorAll('.chip').forEach((c) => (c.onclick = () => show(c.dataset.t))); show(libTab);
@@ -373,44 +373,44 @@ function statsView(box) {
   const meta = {}; [...data.history, ...data.liked, ...queue].forEach((s) => (meta[s.id] = s));
   const artists = Object.entries(st.artists).sort((a, b) => b[1] - a[1]).slice(0, 10);
   const mins = Math.round(st.seconds / 60);
-  box.innerHTML = `<div class="setgroup"><div class="row"><div>Total listening<small>is app me</small></div><div><b>${mins >= 60 ? Math.floor(mins / 60) + ' ghante ' + (mins % 60) + ' min' : mins + ' min'}</b></div></div>
-    <div class="row"><div>Gaane sune<small>alag-alag</small></div><div><b>${Object.keys(st.plays).length}</b></div></div>
-    <div class="row"><div>Liked gaane</div><div><b>${data.liked.length}</b></div></div></div><h2 style="font-size:17px">Top gaane</h2><div id="topl"></div><h2 style="font-size:17px">Top artists</h2>${artists.map(([n, c]) => `<div class="row"><div>${esc(n)}</div><div>${c} plays</div></div>`).join('') || '<p class="hint">Abhi data nahi hai.</p>'}`;
+  box.innerHTML = `<div class="setgroup"><div class="row"><div>Total listening<small>in this app</small></div><div><b>${mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min'}</b></div></div>
+    <div class="row"><div>Songs played<small>unique</small></div><div><b>${Object.keys(st.plays).length}</b></div></div>
+    <div class="row"><div>Liked songs</div><div><b>${data.liked.length}</b></div></div></div><h2 style="font-size:17px">Top songs</h2><div id="topl"></div><h2 style="font-size:17px">Top artists</h2>${artists.map(([n, c]) => `<div class="row"><div>${esc(n)}</div><div>${c} plays</div></div>`).join('') || '<p class="hint">No data yet.</p>'}`;
   const tl = plays.map(([id]) => meta[id]).filter(Boolean); list($('topl'), tl);
-  if (!tl.length) $('topl').innerHTML = '<p class="hint">Gaane sunoge to yaha dikhenge.</p>';
+  if (!tl.length) $('topl').innerHTML = '<p class="hint">Play some songs and they will show up here.</p>';
 }
 function playlistsView(box) {
   const names = Object.keys(data.playlists);
-  box.innerHTML = `<div class="row"><input type="text" id="npl2" placeholder="Nayi playlist ka naam"><button class="chip on" id="mk2">＋ Banao</button></div>
-  <div class="row"><input type="text" id="ytpl" placeholder="YouTube / YouTube Music playlist ka link ya ID"><button class="chip on" id="ytimp">Import</button><button class="chip" id="fimp">File se import</button></div>`;
+  box.innerHTML = `<div class="row"><input type="text" id="npl2" placeholder="New playlist name"><button class="chip on" id="mk2">＋ Create</button></div>
+  <div class="row"><input type="text" id="ytpl" placeholder="YouTube / YouTube Music playlist link or ID"><button class="chip on" id="ytimp">Import</button><button class="chip" id="fimp">Import from file</button></div>`;
   box.querySelector('#ytimp').onclick = async () => {
-    const raw = box.querySelector('#ytpl').value.trim(); if (!raw) return toast('Playlist ka link daalo');
+    const raw = box.querySelector('#ytpl').value.trim(); if (!raw) return toast('Enter a playlist link');
     const m = raw.match(/[?&]list=([\w-]+)/); const id = m ? m[1] : raw;
-    if (!/^[\w-]{10,}$/.test(id)) return toast('Ye link sahi nahi lag raha');
-    toast('Import ho raha hai...');
-    const r = await window.api.playlist(id); if (!r.ok) return toast('Import fail: ' + r.error.slice(0, 80));
-    if (!r.data.songs.length) return toast('Is playlist me gaane nahi mile (private ho sakti hai)');
+    if (!/^[\w-]{10,}$/.test(id)) return toast('This link does not look valid');
+    toast('Importing...');
+    const r = await window.api.playlist(id); if (!r.ok) return toast('Import failed: ' + r.error.slice(0, 80));
+    if (!r.data.songs.length) return toast('No songs found in this playlist (it may be private)');
     let name = r.data.title || 'Imported'; while (data.playlists[name]) name += ' (2)';
-    data.playlists[name] = r.data.songs; save(); toast(r.data.songs.length + ' gaane import hue'); playlistsView(box);
+    data.playlists[name] = r.data.songs; save(); toast(r.data.songs.length + ' songs imported'); playlistsView(box);
   };
   box.querySelector('#fimp').onclick = async () => {
     const r = await window.api.restore(); if (!r.ok || !r.data) return;
     try { const d = JSON.parse(r.data); if (!d.opentunePlaylist || !Array.isArray(d.songs)) throw 0; let name = d.name || 'Imported'; while (data.playlists[name]) name += ' (2)';
-      data.playlists[name] = d.songs.filter((s) => s && s.id && s.title).map((s) => ({ id: s.id, title: s.title, artist: s.artist || '', thumb: s.thumb || '', duration: s.duration })); save(); toast('Playlist import ho gayi'); playlistsView(box); }
-    catch { toast('Ye playlist file sahi nahi hai'); }
+      data.playlists[name] = d.songs.filter((s) => s && s.id && s.title).map((s) => ({ id: s.id, title: s.title, artist: s.artist || '', thumb: s.thumb || '', duration: s.duration })); save(); toast('Playlist imported'); playlistsView(box); }
+    catch { toast('This playlist file is not valid'); }
   };
   box.querySelector('#mk2').onclick = () => { const n = box.querySelector('#npl2').value.trim(); if (n && !data.playlists[n]) { data.playlists[n] = []; save(); playlistsView(box); } };
   names.forEach((n) => {
-    const d = document.createElement('div'); d.innerHTML = `<h2 style="font-size:17px">${esc(n)} <small class="hint">${data.playlists[n].length} gaane</small> <button class="chip" data-a="p">▶</button> <button class="chip" data-a="x">Export</button> <button class="chip" data-a="r">Rename</button> <button class="chip" data-a="d">Delete</button></h2>`;
+    const d = document.createElement('div'); d.innerHTML = `<h2 style="font-size:17px">${esc(n)} <small class="hint">${data.playlists[n].length} songs</small> <button class="chip" data-a="p">▶</button> <button class="chip" data-a="x">Export</button> <button class="chip" data-a="r">Rename</button> <button class="chip" data-a="d">Delete</button></h2>`;
     const inner = document.createElement('div'); list(inner, data.playlists[n], { remove: (s) => { data.playlists[n] = data.playlists[n].filter((x) => x.id !== s.id); save(); playlistsView(box); } });
     d.appendChild(inner); box.appendChild(d);
     d.querySelector('[data-a=p]').onclick = () => data.playlists[n].length && playList(data.playlists[n], 0);
     d.querySelector('[data-a=x]').onclick = async () => {
       const r = await window.api.saveFile(n.replace(/[^\w -]/g, '_') + '.opentune-playlist.json', JSON.stringify({ opentunePlaylist: 1, name: n, songs: data.playlists[n], links: data.playlists[n].map((s) => 'https://music.youtube.com/watch?v=' + s.id) }, null, 1));
-      toast(r.ok && r.data ? 'Playlist export ho gayi' : 'Export cancel');
+      toast(r.ok && r.data ? 'Playlist exported' : 'Export canceled');
     };
     d.querySelector('[data-a=d]').onclick = () => { delete data.playlists[n]; save(); playlistsView(box); };
-    d.querySelector('[data-a=r]').onclick = () => modal(`<b>Naya naam</b><div class="row"><input type="text" id="rn" value="${esc(n)}"><button class="chip on" id="rk">OK</button></div>`, (b, close) => {
+    d.querySelector('[data-a=r]').onclick = () => modal(`<b>New name</b><div class="row"><input type="text" id="rn" value="${esc(n)}"><button class="chip on" id="rk">OK</button></div>`, (b, close) => {
       b.querySelector('#rk').onclick = () => { const nn = b.querySelector('#rn').value.trim(); if (nn && !data.playlists[nn]) { data.playlists[nn] = data.playlists[n]; delete data.playlists[n]; save(); close(); playlistsView(box); } }; });
   });
 }
@@ -418,10 +418,10 @@ let lastSearch = { q: '', type: 'song', items: [] };
 function renderResults() {
   const box = $('results'); if (!box) return; box.innerHTML = '';
   if (lastSearch.type === 'song') list(box, lastSearch.items); else box.appendChild(grid(lastSearch.items));
-  if (!lastSearch.items.length) box.innerHTML = '<p class="hint">Kuch nahi mila.</p>';
+  if (!lastSearch.items.length) box.innerHTML = '<p class="hint">Nothing found.</p>';
 }
 async function doSearch(q) {
-  q = q.trim(); if (!q) return; const box = $('results'); box.innerHTML = '<p class="hint">Dhoondh raha hoon...</p>';
+  q = q.trim(); if (!q) return; const box = $('results'); box.innerHTML = '<p class="hint">Searching...</p>';
   const r = lastSearch.type === 'song' ? await window.api.search(q) : await window.api.searchType(q, lastSearch.type);
   if (!r.ok) { box.innerHTML = `<p class="hint">Error: ${esc(r.error)}</p>`; return; }
   lastSearch.q = q; lastSearch.items = r.data; renderResults();
@@ -434,10 +434,10 @@ function go(p) { current = p; if (p !== 'detail') lastPage = p; document.querySe
 let sleepT = null, sleepEnd = 0;
 function setSleep(min) {
   clearTimeout(sleepT); sleepT = null; sleepEnd = 0;
-  if (!min) { toast('Sleep timer band'); return; }
+  if (!min) { toast('Sleep timer off'); return; }
   sleepEnd = Date.now() + min * 60000;
-  sleepT = setTimeout(() => { audio.pause(); sleepEnd = 0; toast('Sleep timer: music band'); }, min * 60000);
-  toast(`Music ${min} minute me band hoga`);
+  sleepT = setTimeout(() => { audio.pause(); sleepEnd = 0; toast('Sleep timer: music stopped'); }, min * 60000);
+  toast(`Music will stop in ${min} minutes`);
 }
 
 // ---------- settings page ----------
@@ -448,56 +448,56 @@ function renderSettings(el) {
   const bands = ['60Hz', '230Hz', '910Hz', '3.6kHz', '14kHz'];
   el.innerHTML = `<h2>Settings</h2>
   <div class="setgroup"><h4>Appearance</h4>
-    ${row('Theme', 'Dark, Light, Pure black ya system', `<select data-k="theme">${['dark', 'light', 'black', 'system'].map((t) => `<option ${S().theme === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
-    ${row('Dynamic color', 'Gaane ke cover se app ka rang badle', sw('dynamicColor'))}
-    ${row('Accent color', 'Dynamic color band ho to ye rang use hoga', `<div class="swatches">${colors.map((c) => `<span data-c="${c}" style="background:${c}" class="${S().accent === c ? 'on' : ''}"></span>`).join('')}</div>`)}
+    ${row('Theme', 'Dark, Light, Pure black or System', `<select data-k="theme">${['dark', 'light', 'black', 'system'].map((t) => `<option ${S().theme === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
+    ${row('Dynamic color', 'App colors follow the song cover', sw('dynamicColor'))}
+    ${row('Accent color', 'Used when Dynamic color is off', `<div class="swatches">${colors.map((c) => `<span data-c="${c}" style="background:${c}" class="${S().accent === c ? 'on' : ''}"></span>`).join('')}</div>`)}
     ${row('Font size', S().fontSize + ' px', `<input type="range" min="12" max="20" data-k="fontSize" value="${S().fontSize}">`)}
-    ${row('Queue panel', 'Side me queue dikhao', sw('showQueue'))}
+    ${row('Queue panel', 'Show the queue panel on the side', sw('showQueue'))}
   </div>
   <div class="setgroup"><h4>Player and audio</h4>
-    ${row('Audio quality', 'High: best bitrate. Low: kam data', `<select data-k="audioQuality">${['high', 'low'].map((t) => `<option ${S().audioQuality === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
-    ${row('Volume normalization', 'Alag gaano ki awaaz barabar rakhe', sw('normalize'))}
-    ${row('Skip silence', 'Gaane ke beech ki khaali jagah chhod de', sw('skipSilence'))}
+    ${row('Audio quality', 'High: best quality. Low: uses less data', `<select data-k="audioQuality">${['high', 'low'].map((t) => `<option ${S().audioQuality === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
+    ${row('Volume normalization', 'Keep the volume level the same across songs', sw('normalize'))}
+    ${row('Skip silence', 'Skip silent parts in songs', sw('skipSilence'))}
     ${row('Tempo', S().tempo + 'x', `<input type="range" min="0.5" max="2" step="0.05" data-k="tempo" value="${S().tempo}">`)}
     ${row('Keep pitch when changing tempo', '', sw('pitchLock'))}
-    ${row('Equalizer', 'On karke 5 bands set karo', sw('eqOn'))}
+    ${row('Equalizer', 'Turn on to set 5 bands', sw('eqOn'))}
     ${bands.map((b, i) => row(b, S().eq[i] + ' dB', `<input type="range" min="-12" max="12" step="1" data-eq="${i}" value="${S().eq[i]}">`)).join('')}
-    ${row('Crossfade', S().fade ? S().fade + ' sec: purana gaana fade out, naya fade in, ek saath' : 'Off', `<input type="range" min="0" max="12" step="1" data-k="fade" value="${S().fade}">`)}
-    ${row('Auto queue', 'Queue khatam hone par milte-julte gaane jode', sw('autoRelated'))}
-    ${row('Lyrics', 'Gaana chalte hi lyrics dhoondhe', sw('lyricsAuto'))}
-    ${row('Media keys', 'Keyboard ke play/next/prev keys (restart ke baad)', sw('mediaKeys'))}
-    ${row('Sleep timer', sleepEnd ? 'Chalu hai' : 'Band', `<select id="sleepsel">${[[0, 'Off'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '60 min'], [120, '2 ghante']].map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>`)}
+    ${row('Crossfade', S().fade ? S().fade + ' sec: old song fades out while the next fades in' : 'Off', `<input type="range" min="0" max="12" step="1" data-k="fade" value="${S().fade}">`)}
+    ${row('Auto queue', 'Add similar songs when the queue ends', sw('autoRelated'))}
+    ${row('Lyrics', 'Find lyrics when a song starts', sw('lyricsAuto'))}
+    ${row('Media keys', 'Keyboard play/next/previous keys (after restart)', sw('mediaKeys'))}
+    ${row('Sleep timer', sleepEnd ? 'On' : 'Off', `<select id="sleepsel">${[[0, 'Off'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '60 min'], [120, '2 hours']].map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>`)}
   </div>
   <div class="setgroup"><h4>Account (beta)</h4>
-    <div class="row"><div>YouTube Music account<small id="acctxt">Check ho raha hai...</small></div><div><button class="chip" id="acbtn">...</button></div></div>
+    <div class="row"><div>YouTube Music account<small id="acctxt">Checking...</small></div><div><button class="chip" id="acbtn">...</button></div></div>
     <div class="row" id="acrow" style="display:none"><div id="accode"></div></div>
   </div>
   <div class="setgroup"><h4>Content</h4>
-    ${row('Language', 'Search aur home ki bhasha (restart ki zarurat nahi)', `<select data-k="lang">${[['en', 'English'], ['hi', 'Hindi'], ['pa', 'Punjabi'], ['bn', 'Bengali'], ['ta', 'Tamil'], ['te', 'Telugu']].map(([v, n]) => `<option value="${v}" ${S().lang === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
-    ${row('Region', 'Kis desh ke trending/charts dikhen', `<select data-k="region">${[['IN', 'India'], ['US', 'USA'], ['GB', 'UK'], ['PK', 'Pakistan'], ['BD', 'Bangladesh'], ['NP', 'Nepal'], ['AE', 'UAE']].map(([v, n]) => `<option value="${v}" ${S().region === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
+    ${row('Language', 'Language for search and home (no restart needed)', `<select data-k="lang">${[['en', 'English'], ['hi', 'Hindi'], ['pa', 'Punjabi'], ['bn', 'Bengali'], ['ta', 'Tamil'], ['te', 'Telugu']].map(([v, n]) => `<option value="${v}" ${S().lang === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
+    ${row('Region', 'Country for trending and charts', `<select data-k="region">${[['IN', 'India'], ['US', 'USA'], ['GB', 'UK'], ['PK', 'Pakistan'], ['BD', 'Bangladesh'], ['NP', 'Nepal'], ['AE', 'UAE']].map(([v, n]) => `<option value="${v}" ${S().region === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
   </div>
   <div class="setgroup"><h4>Privacy and storage</h4>
     ${row('Save listening history', '', sw('saveHistory'))}
-    ${row('Remember queue', 'App band karke kholo to queue wahi mile', sw('rememberQueue'))}
-    ${row('Discord Rich Presence', 'Discord me dikhao ki kya sun rahe ho. Discord app khula hona chahiye.', '<input type="checkbox" data-k="discordOn"' + (S().discordOn ? ' checked' : '') + '>')}
-    ${row('Discord Application ID', 'discord.com/developers/applications me free app banao (naam: Moxilist), uska Application ID yahan daalo', `<input type="text" data-k="discordId" value="${esc(S().discordId)}" placeholder="Application ID">`)}
-    ${row('Clear history', data.history.length + ' gaane', '<button class="chip" id="clrh">Clear</button>')}
-    ${row('Clear cache', 'Stream links aur image cache hataye', '<button class="chip" id="clrc">Clear</button>')}
-    ${row('Backup', 'Likes, playlists, history, settings ek file me save karo', '<button class="chip" id="bk">Backup</button>')}
-    ${row('Restore', 'Backup file se wapas lao', '<button class="chip" id="rs">Restore</button>')}
+    ${row('Remember queue', 'Keep the same queue after closing the app', sw('rememberQueue'))}
+    ${row('Discord Rich Presence', 'Show what you are listening to on Discord. The Discord app must be open.', '<input type="checkbox" data-k="discordOn"' + (S().discordOn ? ' checked' : '') + '>')}
+    ${row('Discord Application ID', 'Create a free app at discord.com/developers/applications (name it Moxilist) and paste its Application ID here', `<input type="text" data-k="discordId" value="${esc(S().discordId)}" placeholder="Application ID">`)}
+    ${row('Clear history', data.history.length + ' songs', '<button class="chip" id="clrh">Clear</button>')}
+    ${row('Clear cache', 'Clear stream links and image cache', '<button class="chip" id="clrc">Clear</button>')}
+    ${row('Backup', 'Save likes, playlists, history and settings to one file', '<button class="chip" id="bk">Backup</button>')}
+    ${row('Restore', 'Restore from a backup file', '<button class="chip" id="rs">Restore</button>')}
   </div>
   <div class="setgroup"><h4>Developers</h4>
     ${row('Ashish Kumar', 'Developer of Moxilist', '<button class="chip" id="gh">GitHub</button><button class="chip" id="ig" style="margin-left:8px">Instagram</button>')}
     ${row('Based on OpenTune by Arturo254', 'Free, open-source Android app (GPL-3.0). Not affiliated with YouTube or Google.', '<button class="chip" id="gh2">OpenTune</button>')}
   </div>
   <div class="setgroup"><h4>Community</h4>
-    ${row('Support Moxilist', 'Gaana pasand aaye to developer ko support karo. UPI ID par tap karke copy karo ya QR scan karo.', '')}
+    ${row('Support Moxilist', 'Enjoying Moxilist? Support the developer. Click the UPI ID to copy it or scan the QR code.', '')}
     <div class="row" id="upirow" style="cursor:pointer"><div>UPI ID<small>${UPI_ID} (tap to copy)</small></div><button class="chip" id="upicopy">Copy</button></div>
     <div class="row" style="justify-content:center"><canvas id="upiqr" width="220" height="220" style="background:#fff;border-radius:14px"></canvas></div>
-    <div class="row" style="justify-content:center"><small>Scan karke Ashish Kumar ko pay karo (kisi bhi UPI app se)</small></div>
+    <div class="row" style="justify-content:center"><small>Scan with any UPI app to pay Ashish Kumar</small></div>
   </div>
   <div class="setgroup"><h4>About</h4>
-    <div class="row"><div>Moxilist 0.8.1<small>GNU GPL v3 · Lyrics from LRCLIB</small></div></div>
+    <div class="row"><div>Moxilist 0.8.2<small>GNU GPL v3 · Lyrics from LRCLIB</small></div></div>
   </div>`;
   el.querySelectorAll('[data-k]').forEach((c) => (c.onchange = c.oninput = () => {
     const k = c.dataset.k; S()[k] = c.type === 'checkbox' ? c.checked : c.type === 'range' ? +c.value : c.value;
@@ -509,24 +509,24 @@ function renderSettings(el) {
   el.querySelectorAll('[data-c]').forEach((s) => (s.onclick = () => { S().accent = s.dataset.c; save(); applyTheme(); renderSettings(el); }));
   const refreshAcct = async () => {
     const r = await window.api.authInfo(); const si = r.ok && r.data.signedIn;
-    $('acctxt').textContent = si ? 'Signed in: ' + r.data.name : 'Sign in nahi hai. Library tab me aapki YouTube playlists dikhengi.';
+    $('acctxt').textContent = si ? 'Signed in: ' + r.data.name : 'Not signed in. Your YouTube playlists will show in the Library tab after you sign in.';
     $('acbtn').textContent = si ? 'Sign out' : 'Sign in';
     $('acbtn').onclick = async () => {
-      if (si) { await window.api.authOut(); toast('Sign out ho gaya'); refreshAcct(); return; }
+      if (si) { await window.api.authOut(); toast('Signed out'); refreshAcct(); return; }
       $('acbtn').disabled = true; await window.api.authStart();
     };
   };
   refreshAcct();
-  window.api.onAuthCode((c) => { const row = $('acrow'); if (!row) return; row.style.display = ''; $('accode').innerHTML = `Browser me <b>${esc(c.url)}</b> kholo, ye code daalo: <b style="font-size:22px;letter-spacing:2px">${esc(c.code)}</b> <button class="chip" id="opg">Page kholo</button><small>Google account se allow karo. Ye app aapka password kabhi nahi dekhta.</small>`; $('opg').onclick = () => window.api.openExternal(c.url); });
-  window.api.onAuthDone((ok, err) => { toast(ok ? 'Sign in ho gaya' : 'Sign in fail: ' + String(err || '').slice(0, 80)); if ($('acrow')) { $('acrow').style.display = 'none'; } refreshAcct(); if ($('acbtn')) $('acbtn').disabled = false; });
+  window.api.onAuthCode((c) => { const row = $('acrow'); if (!row) return; row.style.display = ''; $('accode').innerHTML = `Open <b>${esc(c.url)}</b> in your browser and enter this code: <b style="font-size:22px;letter-spacing:2px">${esc(c.code)}</b> <button class="chip" id="opg">Open page</button><small>Allow access with your Google account. This app never sees your password.</small>`; $('opg').onclick = () => window.api.openExternal(c.url); });
+  window.api.onAuthDone((ok, err) => { toast(ok ? 'Signed in' : 'Sign in failed: ' + String(err || '').slice(0, 80)); if ($('acrow')) { $('acrow').style.display = 'none'; } refreshAcct(); if ($('acbtn')) $('acbtn').disabled = false; });
   $('sleepsel').onchange = (e) => setSleep(+e.target.value);
   $('clrh').onclick = () => { data.history = []; save(); renderSettings(el); };
-  $('clrc').onclick = async () => { await window.api.clearCache(); toast('Cache clear ho gaya'); };
-  $('bk').onclick = async () => { const r = await window.api.backup(JSON.stringify({ ...data, queue: [], downloads: {}, downloadMeta: {} }, null, 1)); toast(r.ok && r.data ? 'Backup save ho gaya' : 'Backup cancel'); };
-  $('rs').onclick = async () => { const r = await window.api.restore(); if (!r.ok || !r.data) return; try { const d = JSON.parse(r.data); data = { ...data, ...d, settings: { ...DEFAULTS, ...d.settings }, downloads: data.downloads, downloadMeta: data.downloadMeta }; save(); applyTheme(); applyAudio(); toast('Restore ho gaya'); renderSettings(el); } catch { toast('Ye backup file sahi nahi hai'); } };
+  $('clrc').onclick = async () => { await window.api.clearCache(); toast('Cache cleared'); };
+  $('bk').onclick = async () => { const r = await window.api.backup(JSON.stringify({ ...data, queue: [], downloads: {}, downloadMeta: {} }, null, 1)); toast(r.ok && r.data ? 'Backup saved' : 'Backup canceled'); };
+  $('rs').onclick = async () => { const r = await window.api.restore(); if (!r.ok || !r.data) return; try { const d = JSON.parse(r.data); data = { ...data, ...d, settings: { ...DEFAULTS, ...d.settings }, downloads: data.downloads, downloadMeta: data.downloadMeta }; save(); applyTheme(); applyAudio(); toast('Restore complete'); renderSettings(el); } catch { toast('This backup file is not valid'); } };
   { const q = qrcode(0, 'M'); q.addData(UPI_URL); q.make(); const n = q.getModuleCount(), cv = $('upiqr'), c = cv.getContext('2d'), m = 4, cs = Math.floor(cv.width / (n + 2 * m)), off = Math.floor((cv.width - cs * n) / 2);
     c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height); c.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) c.fillRect(off + k * cs, off + r * cs, cs, cs); }
-  $('upirow').onclick = async () => { try { await navigator.clipboard.writeText(UPI_ID); toast('UPI ID copy ho gayi'); } catch { toast(UPI_ID); } };
+  $('upirow').onclick = async () => { try { await navigator.clipboard.writeText(UPI_ID); toast('UPI ID copied'); } catch { toast(UPI_ID); } };
   $('gh').onclick = () => window.api.openExternal('https://github.com/ashishkumar49827/opentune-windows');
   $('ig').onclick = () => window.api.openExternal('https://www.instagram.com/the_ashish0998');
   $('gh2').onclick = () => window.api.openExternal('https://github.com/Arturo254/OpenTune');
@@ -546,7 +546,7 @@ function renderSide() {
   add('♥ Liked Songs', () => openLib('liked'));
   Object.keys(data.playlists).forEach((n) => add('☰ ' + n, () => openLib('playlists')));
 }
-$('newpl').onclick = () => modal(`<b>Nayi playlist</b><input id="npn" placeholder="Naam" style="width:100%;margin:10px 0;padding:10px;border-radius:10px;border:0;background:var(--surf2);color:var(--text)"><button class="chip on" id="npk">Banao</button>`, (b, close) => { b.querySelector('#npn').focus(); b.querySelector('#npk').onclick = () => { const n = b.querySelector('#npn').value.trim(); if (!n) return; data.playlists[n] = data.playlists[n] || []; save(); close(); toast('Playlist ban gayi: ' + n); openLib('playlists'); }; });
+$('newpl').onclick = () => modal(`<b>New playlist</b><input id="npn" placeholder="Name" style="width:100%;margin:10px 0;padding:10px;border-radius:10px;border:0;background:var(--surf2);color:var(--text)"><button class="chip on" id="npk">Create</button>`, (b, close) => { b.querySelector('#npn').focus(); b.querySelector('#npk').onclick = () => { const n = b.querySelector('#npn').value.trim(); if (!n) return; data.playlists[n] = data.playlists[n] || []; save(); close(); toast('Playlist created: ' + n); openLib('playlists'); }; });
 $('qbtn').onclick = () => { S().showQueue = !S().showQueue; save(); applyTheme(); };
 $('mute').onclick = () => { audio.muted = !audio.muted; $('mute').textContent = audio.muted ? '🔇' : '🔊'; };
 function syncFull() {
@@ -575,12 +575,12 @@ function diagnose(extra) {
   (async () => {
     const song = queue[idx] ? queue[idx].title + ' (' + queue[idx].id + ')' : '';
     const pd = queue[idx] ? await window.api.proxyDiag(queue[idx].id) : null;
-    const full = `Moxilist 0.8.1 | ${song}\n${pd && pd.ok ? pd.data : 'proxy info nahi mila'}\n${extra || ''}`;
-    modal(`<b>Playback error</b><pre style="white-space:pre-wrap;user-select:text;font-size:12px;max-width:380px">${esc(full)}</pre><button class="chip on" id="cpy">Copy</button>`, (b) => { b.querySelector('#cpy').onclick = () => { navigator.clipboard.writeText(full); toast('Copy ho gaya'); }; });
+    const full = `Moxilist 0.8.2 | ${song}\n${pd && pd.ok ? pd.data : 'no proxy info'}\n${extra || ''}`;
+    modal(`<b>Playback error</b><pre style="white-space:pre-wrap;user-select:text;font-size:12px;max-width:380px">${esc(full)}</pre><button class="chip on" id="cpy">Copy</button>`, (b) => { b.querySelector('#cpy').onclick = () => { navigator.clipboard.writeText(full); toast('Copied'); }; });
     diagBusy = false;
   })();
 }
-audio.onerror = () => { if (!loadingFlow) status('Audio me error aaya. Agla gaana try karo.'); };
+audio.onerror = () => { if (!loadingFlow) status('Audio error. Try the next song.'); };
 let lastT = 0;
 function fadeIn() { if (!graphReady || !S().fade) return; gain.gain.cancelScheduledValues(0); gain.gain.setValueAtTime(0.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(S().normalize ? 1.4 : 1, ctx.currentTime + Math.min(S().fade, 6)); }
 audio.ontimeupdate = () => {
