@@ -16,7 +16,6 @@
     <button id="newpl"><i data-ic="plus"></i>New Playlist</button>
     <button data-page="explore" class="setb"><i data-ic="compass"></i>Explore</button>
     <button data-page="settings" class="setb"><i data-ic="gear"></i>Settings</button>
-    <div class="supcard"><div class="supt"><i data-ic="crown"></i>Moxilist Free</div><button id="supbtn">Support</button></div>
   </div>
 </aside>
 <div id="content">
@@ -47,8 +46,9 @@
   <div class="pbar">
     <div class="now"><img id="cover" alt=""><div class="meta"><b id="ptitle">Nothing playing</b><span id="partist"></span></div></div>
     <div class="ctl"><button id="shuffle" title="Shuffle" data-ic="shuffle"></button><button id="prev" title="Previous" data-ic="prev"></button><button id="play" class="big" data-ic="play"></button><button id="next" title="Next" data-ic="next"></button><button id="repeat" title="Repeat" data-ic="repeat"></button></div>
-    <div class="rt"><button id="like" title="Like" data-ic="heart"></button><button id="qbtn" title="Queue panel" data-ic="queue"></button><button id="mute" title="Mute" data-ic="vol"></button><input id="vol" type="range" min="0" max="1" step="0.01" value="1" title="Volume"><button id="lyricsbtn" title="Full screen player" data-ic="expand"></button></div>
+    <div class="rt"><button id="like" title="Like" data-ic="heart"></button><button id="eqbtn" title="Equalizer" data-ic="eq"></button><button id="qbtn" title="Queue panel" data-ic="queue"></button><button id="mute" title="Mute" data-ic="vol"></button><input id="vol" type="range" min="0" max="1" step="0.01" value="1" title="Volume"><button id="lyricsbtn" title="Full screen player" data-ic="expand"></button></div>
   </div>
+  <div id="eqpanel" class="hidden"></div>
   <div id="status"></div>
 </div>
 <audio id="audio" crossorigin="anonymous"></audio>
