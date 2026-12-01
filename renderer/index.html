@@ -4,41 +4,51 @@
 <title>Moxilist</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <aside id="side">
-  <div class="brand"><span class="lg">〰</span><b>Moxilist</b></div>
+  <div class="brand"><svg class="wave" viewBox="0 0 48 32"><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="4" y1="13" x2="4" y2="19"/><line x1="9" y1="9" x2="9" y2="23"/><line x1="14" y1="4" x2="14" y2="28"/><line x1="19" y1="10" x2="19" y2="22"/><line x1="24" y1="2" x2="24" y2="30"/><line x1="29" y1="8" x2="29" y2="24"/><line x1="34" y1="5" x2="34" y2="27"/><line x1="39" y1="11" x2="39" y2="21"/><line x1="44" y1="14" x2="44" y2="18"/></g></svg><b>MOXILIST</b></div>
   <nav id="nav">
-    <button data-page="home" class="on"><i>🏠</i>Home</button>
-    <button data-page="explore"><i>🧭</i>Explore</button>
-    <button data-page="search"><i>🔍</i>Search</button>
-    <button data-page="library"><i>📚</i>Library</button>
+    <button data-page="home" class="on"><i data-ic="home"></i>Home</button>
+    <button data-page="search"><i data-ic="search"></i>Search</button>
+    <button data-page="library"><i data-ic="library"></i>Library</button>
   </nav>
-  <button id="plbtn" class="plnav"><i>☰</i>Playlists</button>
+  <div class="plh">YOUR LIBRARY</div>
   <div id="sidepl"></div>
-  <div class="sidebot"><button id="newpl">＋ New Playlist</button><button data-page="settings" class="setb"><i>⚙️</i>Settings</button></div>
+  <div class="sidebot">
+    <button id="newpl"><i data-ic="plus"></i>New Playlist</button>
+    <button data-page="explore" class="setb"><i data-ic="compass"></i>Explore</button>
+    <button data-page="settings" class="setb"><i data-ic="gear"></i>Settings</button>
+    <div class="supcard"><div class="supt"><i data-ic="crown"></i>Moxilist Free</div><button id="supbtn">Support</button></div>
+  </div>
 </aside>
 <div id="content">
   <div id="page"></div>
 </div>
 <aside id="queuepane"><h3>Queue</h3><ul id="queue"></ul></aside>
 <div id="full" class="hidden">
-  <div class="ftop"><button id="closefull" title="Back">‹</button><span>Now Playing</span></div>
+  <button id="closefull" title="Back" data-ic="back"></button>
   <div class="fbody">
-    <img id="bigcover" alt="">
+    <div class="fart"><img id="bigcover" alt=""></div>
     <div class="fmid">
+      <div class="fbadge" id="qual">HD</div>
       <h1 id="ftitle"></h1><div id="fartist"></div>
       <div class="lyl" id="lyl">LYRICS</div>
       <div id="lyrics">-</div>
-      <div class="fs"><input id="fseek" type="range" min="0" max="1000" value="0"><div class="ft"><span id="fcur">0:00</span><span id="fdur">0:00</span></div></div>
-      <div class="fctl"><button id="fshuffle">🔀</button><button id="fprev">⏮</button><button id="fplay" class="big">▶</button><button id="fnext">⏭</button><button id="frepeat">🔁</button></div>
-      <div class="frow"><button id="flike">♡</button><button id="fadd" title="Add to playlist">＋</button><span id="qual"></span><span class="sp1">🔊</span><input id="fvol" type="range" min="0" max="1" step="0.01" value="1"><span id="fvp">100%</span></div>
+      <div id="upnext"><h3>Up Next</h3><div id="fq"></div></div>
     </div>
-    <div id="upnext"><h3>Up Next</h3><div id="fq"></div></div>
+  </div>
+  <div class="fbar">
+    <div class="fleft"><button id="flike" data-ic="heart"></button><button id="fadd" title="Add to playlist" data-ic="plus"></button></div>
+    <div class="fctl"><button id="fshuffle" data-ic="shuffle"></button><button id="fprev" data-ic="prev"></button><button id="fplay" class="big" data-ic="play"></button><button id="fnext" data-ic="next"></button><button id="frepeat" data-ic="repeat"></button></div>
+    <div class="frt"><span class="sp1" data-ic="vol"></span><input id="fvol" type="range" min="0" max="1" step="0.01" value="1"><span id="fvp">100%</span></div>
+    <div class="fs"><span id="fcur">0:00</span><input id="fseek" type="range" min="0" max="1000" value="0"><span id="fdur">0:00</span></div>
   </div>
 </div>
 <div id="player">
-  <input id="seek" type="range" min="0" max="1000" value="0">
-  <div class="now"><img id="cover" alt=""><div class="meta"><b id="ptitle">Nothing playing</b><span id="partist"></span></div><button id="like" title="Like">♡</button></div>
-  <div class="ctl"><button id="shuffle" title="Shuffle">🔀</button><button id="prev" title="Previous">⏮</button><button id="play" class="big">▶</button><button id="next" title="Next">⏭</button><button id="repeat" title="Repeat">🔁</button></div>
-  <div class="rt"><button id="mute" title="Mute">🔊</button><input id="vol" type="range" min="0" max="1" step="0.01" value="1" title="Volume"><button id="qbtn" title="Queue panel">☰</button><button id="lyricsbtn" title="Full screen player">⛶</button><span class="tm"><span id="cur">0:00</span> / <span id="dur">0:00</span></span></div>
+  <div class="seekrow"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0"><span id="dur">0:00</span></div>
+  <div class="pbar">
+    <div class="now"><img id="cover" alt=""><div class="meta"><b id="ptitle">Nothing playing</b><span id="partist"></span></div></div>
+    <div class="ctl"><button id="shuffle" title="Shuffle" data-ic="shuffle"></button><button id="prev" title="Previous" data-ic="prev"></button><button id="play" class="big" data-ic="play"></button><button id="next" title="Next" data-ic="next"></button><button id="repeat" title="Repeat" data-ic="repeat"></button></div>
+    <div class="rt"><button id="like" title="Like" data-ic="heart"></button><button id="qbtn" title="Queue panel" data-ic="queue"></button><button id="mute" title="Mute" data-ic="vol"></button><input id="vol" type="range" min="0" max="1" step="0.01" value="1" title="Volume"><button id="lyricsbtn" title="Full screen player" data-ic="expand"></button></div>
+  </div>
   <div id="status"></div>
 </div>
 <audio id="audio" crossorigin="anonymous"></audio>
