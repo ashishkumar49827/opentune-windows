@@ -5,11 +5,41 @@ const $ = (id) => document.getElementById(id);
 const audio = $('audio');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+// ---------- icons (inline SVG, no emoji) ----------
+const IC = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.2"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.2"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 5.2v13.6a.8.8 0 0 1-1.25.66L8 12.66v6.14a1 1 0 0 1-2 0V5.2a1 1 0 0 1 2 0v6.14l8.75-6.8A.8.8 0 0 1 18 5.2z"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5.2v13.6a.8.8 0 0 0 1.25.66L16 12.66v6.14a1 1 0 0 0 2 0V5.2a1 1 0 0 0-2 0v6.14L7.25 4.54A.8.8 0 0 0 6 5.2z"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>',
+  repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+  repeat1: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><text x="12" y="15" font-size="8" fill="currentColor" stroke="none" text-anchor="middle" font-family="sans-serif">1</text></svg>',
+  heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
+  heartOn: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
+  queue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>',
+  vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>',
+  expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.7" y2="16.7"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8 2.5 10.6a1 1 0 0 0 .65 1.77H5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-7.63h1.85a1 1 0 0 0 .65-1.77z"/></svg>',
+  library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="8" y1="4" x2="8" y2="20"/><line x1="3" y1="9" x2="8" y2="9"/><line x1="3" y1="14" x2="8" y2="14"/></svg>',
+  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="5" y2="6"/><line x1="3" y1="12" x2="5" y2="12"/><line x1="3" y1="18" x2="5" y2="18"/></svg>',
+  compass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="16 8 14 14 8 16 10 10 16 8"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  crown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"/><path d="M4 21a8 8 0 0 1 16 0z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 5 8 12 15 19"/></svg>',
+};
+const ic = (n) => IC[n] || '';
+const setIc = (el, n) => { el.innerHTML = ic(n); };
+document.querySelectorAll('[data-ic]').forEach((el) => setIc(el, el.dataset.ic));
 const status = (m) => { $('status').textContent = m || ''; };
 
 // ---------- persistent data + settings ----------
 const DEFAULTS = {
-  theme: 'dark', accent: '#ef4f4f', dynamicColor: true, fontSize: 14, showQueue: false,
+  theme: 'dark', accent: '#e5383b', dynamicColor: false, fontSize: 14, showQueue: false,
   normalize: false, skipSilence: false, tempo: 1, pitchLock: true, autoRelated: true,
   rememberQueue: true, volume: 1, audioQuality: 'high', eqOn: false, eq: [0, 0, 0, 0, 0], fade: 0, discordOn: false, discordId: '', lang: 'en', region: 'IN', saveHistory: true, mediaKeys: true, lyricsAuto: true,
 };
@@ -18,6 +48,8 @@ async function load() {
   const r = await window.api.storeGet();
   if (r.ok && r.data && r.data.settings) data = { ...data, ...r.data, settings: { ...DEFAULTS, ...r.data.settings } };
   if (!data.settings.uiv2) { data.settings.uiv2 = true; data.settings.accent = '#ef4f4f'; if (data.settings.theme === 'black') data.settings.theme = 'dark'; }
+  // v0.9 Sonic-style red theme: fixed red accent (dynamic cover color stays available in Settings)
+  if (!data.settings.uiv3) { data.settings.uiv3 = true; data.settings.accent = '#e5383b'; data.settings.dynamicColor = false; }
 }
 let saveT;
 function save() { clearTimeout(saveT); saveT = setTimeout(() => window.api.storeSet(data), 400); if (typeof renderSide === 'function' && document.getElementById('sidepl')) renderSide(); }
@@ -131,9 +163,10 @@ async function playAt(i, cross) {
   if (i >= queue.length - 1 && S().autoRelated) autoQueue(s);
 }
 function updateMeta(s) {
-  $('ptitle').textContent = s.title; $('partist').textContent = s.artist; $('cover').src = s.thumb || ''; $('bigcover').src = s.thumb || '';
-  $('ftitle').textContent = s.title; $('fartist').textContent = s.artist; $('qual').textContent = S().audioQuality === 'low' ? 'Data saver' : 'HD • Good Quality 146 kbps'; $('flike').textContent = liked().has(s.id) ? '♥' : '♡';
-  $('like').textContent = liked().has(s.id) ? '♥' : '♡'; $('like').className = liked().has(s.id) ? 'on' : '';
+  $('ptitle').textContent = s.title; $('partist').textContent = s.artist; $('cover').src = s.thumb || ''; $('bigcover').src = s.thumb || ''; $('full').style.setProperty('--art', s.thumb ? `url("${s.thumb}")` : 'none');
+  { const m = s.title.match(/^(.*?)\s*([(\[].*|\s-\s.*)$/); const main = m && m[1] ? m[1] : s.title, sfx = m && m[1] ? m[2].replace(/^\s-\s/, '(').replace(/^\(?(.*?)\)?$/, '($1)') : '';
+    $('ftitle').textContent = main; $('fartist').innerHTML = (sfx ? `<span class="sfx">${esc(sfx)}</span><span class="dot"> • </span>` : '') + `<span class="art">${esc(s.artist)}</span>`; } $('qual').textContent = S().audioQuality === 'low' ? 'DATA SAVER' : 'HD • HIGH QUALITY'; setIc($('flike'), liked().has(s.id) ? 'heartOn' : 'heart'); $('flike').className = liked().has(s.id) ? 'on' : '';
+  setIc($('like'), liked().has(s.id) ? 'heartOn' : 'heart'); $('like').className = liked().has(s.id) ? 'on' : '';
 }
 async function autoQueue(s) {
   const r = await window.api.related(s.id);
@@ -168,12 +201,12 @@ function dynColor(url) {
 
 function parseLrc(t) { return t.split('\n').map((l) => { const m = l.match(/^\[(\d+):(\d+\.?\d*)\](.*)/); return m ? { t: +m[1] * 60 + +m[2], x: m[3].trim() } : null; }).filter(Boolean); }
 async function loadLyrics(s) {
-  lrc = []; $('lyrics').textContent = '-';
+  lrc = []; $('lyrics').textContent = 'Loading lyrics...';
   const r = await window.api.lyrics(s.title, s.artist);
-  if (!r.ok || !r.data) { $('lyrics').textContent = 'Lyrics not found'; return; }
+  if (!r.ok || !r.data) { $('lyl').textContent = 'LYRICS'; $('lyrics').textContent = 'No lyrics found for this song'; return; }
   $('lyl').textContent = r.data.synced ? 'LYRICS • SYNCED' : 'LYRICS';
   if (r.data.synced) { lrc = parseLrc(r.data.synced); $('lyrics').innerHTML = lrc.map((l, i) => `<div data-i="${i}">${esc(l.x) || '&nbsp;'}</div>`).join(''); }
-  else $('lyrics').textContent = r.data.plain || 'Lyrics not found';
+  else $('lyrics').textContent = (r.data.plain || 'No lyrics found for this song').split('\n').slice(0, 40).join('\n');
 }
 
 // ---------- UI pieces ----------
@@ -295,44 +328,35 @@ const pages = {
     });
   },
   async home(el) {
-    const hr = new Date().getHours(); const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-    const days = (data.stats.days = data.stats.days || []); let streak = 0; { const d = new Date(); const has = (x) => days.includes(x.toDateString()); if (!has(d)) d.setDate(d.getDate() - 1); while (has(d)) { streak++; d.setDate(d.getDate() - 1); } }
-    el.innerHTML = `<div class="hdr"><div><h1>${greet}</h1><div class="hint sub1">Let's get you back to what you were listening to ${streak ? ` · 🔥 ${streak}-day streak` : ''}</div></div><div class="btns"><div class="sp">🔍<input id="hsearch" placeholder="Search songs, artists, albums" autocomplete="off"></div><button class="rb av" id="hprof" title="Account">👤</button></div></div>`;
+    const hr = new Date().getHours(); const greet = hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening';
+    el.innerHTML = `<div class="hdr"><h1>${greet}</h1><div class="btns"><div class="sp">${ic('search')}<input id="hsearch" placeholder="Search songs, artists, albums..." autocomplete="off"></div><button class="rb" id="hbell" title="Notifications">${ic('bell')}</button><button class="rb av" id="hprof" title="Account">${ic('user')}</button></div></div>`;
     $('hsearch').onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) { const q = e.target.value; go('search'); $('q').value = q; doSearch(q); } };
-    $('hprof').onclick = () => modal(`<b>Account</b><div class="row" data-m="in" style="cursor:pointer">👤 Sign in (YouTube Music, beta)</div><div class="row" data-m="set" style="cursor:pointer">⚙ Settings</div>`, (b, close) => { b.querySelectorAll('[data-m]').forEach((r) => (r.onclick = () => { close(); go('settings'); })); });
+    $('hbell').onclick = () => toast('No new notifications');
+    $('hprof').onclick = () => modal(`<b>Account</b><div class="row" data-m="in" style="cursor:pointer">Sign in (YouTube Music, beta)</div><div class="row" data-m="set" style="cursor:pointer">Settings</div>`, (b, close) => { b.querySelectorAll('[data-m]').forEach((r) => (r.onclick = () => { close(); go('settings'); })); });
     const known = new Map(); [...data.history, ...data.liked, ...Object.values(data.playlists).flat()].forEach((s) => known.set(s.id, s));
     const top = Object.entries(data.stats.plays).sort((a, b) => b[1] - a[1]).map(([id]) => known.get(id)).filter(Boolean);
     const pool = [...top, ...data.history.filter((s) => !top.includes(s))];
-    const pc = (s) => (data.stats.plays[s.id] ? data.stats.plays[s.id] + ' plays' : s.artist);
+    const plays = (s) => (data.stats.plays[s.id] ? data.stats.plays[s.id] + ' plays' : '');
+    const sub = (s) => esc([s.artist, plays(s)].filter(Boolean).join(' • '));
     if (pool.length) {
       const f = pool[0];
-      el.insertAdjacentHTML('beforeend', `<div class="hgrid"><div class="hl"><img class="feat" id="feat" src="${esc(f.thumb)}"><div class="sec"><h2>Speed dial</h2><button class="seeall" id="sdall">See all</button></div><div id="sdl"></div></div>
-        <div class="hr"><div class="banner"><div><div class="kk">FEATURED TRACK</div><h2>${esc(f.title)}</h2><div class="hint">${esc(f.artist)}</div></div><div class="bb"><button class="pbtn" id="fpl">▶ Play</button><button class="sbtn" id="fsv"></button></div></div>
-        <div class="tl" id="tl"></div><div class="sec"><h2>Recently played</h2><button class="seeall" id="rpall">See all</button></div><div class="rp" id="rp"></div></div></div>`);
-      $('feat').onclick = $('fpl').onclick = () => playList(pool, 0);
-      const sv = () => ($('fsv').textContent = liked().has(f.id) ? '♥ Saved' : '🔖 Save');
-      sv(); $('fsv').onclick = () => { toggleLike(f); sv(); };
-      $('sdall').onclick = $('rpall').onclick = () => openLib('history');
-      const sdl = pool.slice(0, 5);
-      sdl.forEach((s, i) => {
-        const d = document.createElement('div'); d.className = 'sdr';
-        d.innerHTML = `<span class="rk">${i + 1}.</span><img src="${esc(s.thumb)}"><div class="t"><b>${esc(s.title)}</b><span>${esc(s.artist)}</span></div><small>${esc(data.stats.plays[s.id] ? data.stats.plays[s.id] + ' plays' : '')}</small><button class="hb">${liked().has(s.id) ? '♥' : '♡'}</button>`;
-        d.onclick = () => playList(pool, i);
-        d.querySelector('.hb').onclick = (e) => { e.stopPropagation(); toggleLike(s); e.target.textContent = liked().has(s.id) ? '♥' : '♡'; e.target.classList.toggle('on', liked().has(s.id)); };
-        $('sdl').appendChild(d);
-      });
-      pool.slice(1, 11).forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b><small>${esc(pc(s))}</small>`; d.onclick = () => playList(pool, i + 1); $('tl').appendChild(d); });
-      const rec = data.history.slice(0, 8);
-      rec.forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b><small>${esc(s.artist)}</small>`; d.onclick = () => playList(rec, i); $('rp').appendChild(d); });
-    } else el.insertAdjacentHTML('beforeend', '<p class="hint">Play some songs and your Speed dial, Featured track and Recently played will show up here.</p>');
-    el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Your Genres</h2></div><div class="chips" id="gen">' + ['Pop', 'Hip Hop', 'Electronic', 'R&B', 'Chill', 'Indie', 'Punjabi', 'Bollywood', 'Bhojpuri'].map((q) => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('') + '</div>');
-    $('gen').querySelectorAll('.chip').forEach((b) => (b.onclick = () => { go('search'); $('q').value = b.dataset.q + ' songs'; doSearch(b.dataset.q + ' songs'); }));
-    if (data.history.length) {
-      const qs = data.history.slice(0, 8);
-      el.insertAdjacentHTML('beforeend', '<div class="sec"><h2>Quick picks</h2><button class="seeall" id="qpall" title="History">🕘</button></div><div class="qp" id="qp"></div>');
-      qs.forEach((s, k) => $('qp').appendChild(songRow(s, qs, k, {})));
-      $('qpall').onclick = () => openLib('history');
-    }
+      const tags = [f.artist, data.stats.plays[f.id] ? data.stats.plays[f.id] + ' plays' : '', f.album].filter(Boolean).join(' • ').toUpperCase();
+      el.insertAdjacentHTML('beforeend', `<div class="hero"><img class="heroimg" src="${esc(f.thumb)}"><div class="herotxt"><h2>${esc(f.title.replace(/\s*[(\[].*$/, '') || f.title)}</h2><div class="herotags">${esc(tags)}</div><div class="bb"><button class="pbtn" id="fpl">${ic('play')}Play</button><button class="sbtn" id="fsh">${ic('shuffle')}Shuffle</button></div></div></div>
+        <div class="sec"><h2>Speed Dial</h2><button class="seeall" id="sdall">See all →</button></div><div class="sdial" id="sdl"></div>
+        <div class="hcols"><div><div class="sec"><h2>Quick Picks</h2><button class="seeall" id="qpall">More →</button></div><div id="qp"></div></div>
+        <div><div class="sec"><h2>Recently Played</h2><button class="seeall" id="rpall">See all →</button></div><div class="rp" id="rp"></div>
+        <div class="sec"><h2>Your Genres</h2></div><div class="gen" id="gen"></div></div></div>`);
+      $('fpl').onclick = () => playList(pool, 0);
+      $('fsh').onclick = () => { shuffle = true; $('shuffle').className = 'on'; playList(pool, Math.floor(Math.random() * pool.length)); };
+      $('sdall').onclick = $('rpall').onclick = $('qpall').onclick = () => openLib('history');
+      pool.slice(0, 5).forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b><small>${esc(plays(s) || s.artist)}</small>`; d.onclick = () => playList(pool, i); $('sdl').appendChild(d); });
+      const qs = data.history.slice(0, 5);
+      qs.forEach((s, i) => { const d = document.createElement('div'); d.className = 'qpr'; d.innerHTML = `<span class="rk">${String(i + 1).padStart(2, '0')}</span><img src="${esc(s.thumb)}"><div class="t"><b>${esc(s.title)}</b><span>${sub(s)}</span></div>`; d.onclick = () => { playList(qs, i); autoQueue(s); }; $('qp').appendChild(d); });
+      const rec = data.history.slice(0, 5);
+      rec.forEach((s, i) => { const d = document.createElement('div'); d.innerHTML = `<img src="${esc(s.thumb)}"><b>${esc(s.title)}</b>`; d.onclick = () => playList(rec, i); $('rp').appendChild(d); });
+    } else el.insertAdjacentHTML('beforeend', `<div class="hero"><div class="herotxt"><h2>Moxilist</h2><div class="herotags">PLAY SOME SONGS TO FILL YOUR HOME</div><div class="bb"><button class="pbtn" id="fpl">${ic('search')}Search music</button></div></div></div><div class="sec"><h2>Your Genres</h2></div><div class="gen" id="gen"></div>`), ($('fpl').onclick = () => go('search'));
+    $('gen').innerHTML = ['Phonk', 'Baile Funk', 'Slowed', 'Trap', 'Drill', 'Ambient', 'Bollywood', 'Punjabi'].map((q) => `<button class="pill" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+    $('gen').querySelectorAll('.pill').forEach((b) => (b.onclick = () => { go('search'); $('q').value = b.dataset.q + ' songs'; doSearch(b.dataset.q + ' songs'); }));
     el.insertAdjacentHTML('beforeend', '<div id="feed"><p class="hint">Loading music for you...</p></div>');
     const r = await window.api.home(); if (current !== 'home') return;
     const feed = $('feed'); feed.innerHTML = '';
@@ -535,22 +559,23 @@ function renderSettingsKeepScroll() { const c = $('content'), y = c.scrollTop; r
 
 // ---------- wiring ----------
 document.querySelectorAll('#side [data-page]').forEach((b) => (b.onclick = () => go(b.dataset.page)));
-$('plbtn').onclick = () => openLib('playlists');
+$('supbtn').onclick = () => { go('settings'); setTimeout(() => { $('content').scrollTop = 99999; }, 150); };
 $('play').onclick = () => { if (loadingFlow) return; if (idx < 0 && queue.length) playAt(0); else (audio.paused ? audio.play() : audio.pause()); };
 $('next').onclick = () => playAt(nextIndex());
 $('prev').onclick = () => (audio.currentTime > 3 ? (audio.currentTime = 0) : playAt(idx - 1));
 function openLib(tab) { go('library'); setTimeout(() => { const b = document.querySelector('#content .chips [data-t=' + tab + ']'); if (b) b.click(); }, 50); }
 function renderSide() {
   const b = $('sidepl'); if (!b) return; b.innerHTML = '';
-  const add = (label, fn) => { const x = document.createElement('button'); x.textContent = label; x.onclick = fn; b.appendChild(x); };
-  add('♥ Liked Songs', () => openLib('liked'));
-  Object.keys(data.playlists).forEach((n) => add('☰ ' + n, () => openLib('playlists')));
+  const add = (icon, label, fn, sub) => { const x = document.createElement('button'); x.className = sub ? 'sub' : ''; x.innerHTML = (icon ? `<i>${ic(icon)}</i>` : '') + esc(label); x.onclick = fn; b.appendChild(x); };
+  add('heart', 'Liked Songs', () => openLib('liked'));
+  add('list', 'Playlists', () => openLib('playlists'));
+  Object.keys(data.playlists).slice(0, 6).forEach((n) => add('', n, () => openLib('playlists'), true));
 }
 $('newpl').onclick = () => modal(`<b>New playlist</b><input id="npn" placeholder="Name" style="width:100%;margin:10px 0;padding:10px;border-radius:10px;border:0;background:var(--surf2);color:var(--text)"><button class="chip on" id="npk">Create</button>`, (b, close) => { b.querySelector('#npn').focus(); b.querySelector('#npk').onclick = () => { const n = b.querySelector('#npn').value.trim(); if (!n) return; data.playlists[n] = data.playlists[n] || []; save(); close(); toast('Playlist created: ' + n); openLib('playlists'); }; });
 $('qbtn').onclick = () => { S().showQueue = !S().showQueue; save(); applyTheme(); };
-$('mute').onclick = () => { audio.muted = !audio.muted; $('mute').textContent = audio.muted ? '🔇' : '🔊'; };
+$('mute').onclick = () => { audio.muted = !audio.muted; setIc($('mute'), audio.muted ? 'mute' : 'vol'); };
 function syncFull() {
-  $('fplay').textContent = audio.paused ? '▶' : '⏸'; $('fshuffle').className = shuffle ? 'on' : ''; $('frepeat').className = repeat === 'off' ? 'on0' : 'on'; $('frepeat').textContent = repeat === 'one' ? '🔂' : '🔁';
+  setIc($('fplay'), audio.paused ? 'play' : 'pause'); $('fshuffle').className = shuffle ? 'on' : ''; $('frepeat').className = repeat === 'off' ? 'on0' : 'on'; setIc($('frepeat'), repeat === 'one' ? 'repeat1' : 'repeat');
   $('fvol').value = audio.volume; $('fvp').textContent = Math.round(audio.volume * 100) + '%';
   const pct = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0; $('fseek').value = pct * 10; $('fseek').style.setProperty('--p', pct + '%'); $('fcur').textContent = fmt(audio.currentTime); $('fdur').textContent = fmt(audio.duration || 0);
 }
@@ -561,13 +586,13 @@ $('fseek').oninput = (e) => { if (audio.duration) audio.currentTime = (e.target.
 $('fvol').oninput = (e) => { $('vol').value = e.target.value; $('vol').oninput({ target: $('vol') }); syncFull(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('full').classList.add('hidden'); });
 $('shuffle').onclick = () => { shuffle = !shuffle; $('shuffle').className = shuffle ? 'on' : ''; };
-$('repeat').onclick = () => { repeat = { off: 'all', all: 'one', one: 'off' }[repeat]; $('repeat').className = repeat === 'off' ? '' : 'on'; $('repeat').textContent = repeat === 'one' ? '🔂' : '🔁'; };
+$('repeat').onclick = () => { repeat = { off: 'all', all: 'one', one: 'off' }[repeat]; $('repeat').className = repeat === 'off' ? '' : 'on'; setIc($('repeat'), repeat === 'one' ? 'repeat1' : 'repeat'); };
 $('like').onclick = () => { if (queue[idx]) toggleLike(queue[idx]); };
 $('lyricsbtn').onclick = () => $('full').classList.toggle('hidden');
 $('closefull').onclick = () => $('full').classList.add('hidden');
 $('cover').onclick = $('ptitle').onclick = () => $('full').classList.toggle('hidden');
-audio.onplay = () => { $('play').textContent = '⏸'; syncFull(); if (queue[idx]) discordUpdate(queue[idx]); };
-audio.onpause = () => { $('play').textContent = '▶'; syncFull(); if (S().discordOn && S().discordId) window.api.discord(S().discordId, null); };
+audio.onplay = () => { setIc($('play'), 'pause'); syncFull(); if (queue[idx]) discordUpdate(queue[idx]); };
+audio.onpause = () => { setIc($('play'), 'play'); syncFull(); if (S().discordOn && S().discordId) window.api.discord(S().discordId, null); };
 audio.onended = () => { const n = nextIndex(); if (n >= queue.length) return; playAt(n); };
 let diagBusy = false;
 function diagnose(extra) {
@@ -575,7 +600,7 @@ function diagnose(extra) {
   (async () => {
     const song = queue[idx] ? queue[idx].title + ' (' + queue[idx].id + ')' : '';
     const pd = queue[idx] ? await window.api.proxyDiag(queue[idx].id) : null;
-    const full = `Moxilist 0.8.2 | ${song}\n${pd && pd.ok ? pd.data : 'no proxy info'}\n${extra || ''}`;
+    const full = `Moxilist 0.9.0 | ${song}\n${pd && pd.ok ? pd.data : 'no proxy info'}\n${extra || ''}`;
     modal(`<b>Playback error</b><pre style="white-space:pre-wrap;user-select:text;font-size:12px;max-width:380px">${esc(full)}</pre><button class="chip on" id="cpy">Copy</button>`, (b) => { b.querySelector('#cpy').onclick = () => { navigator.clipboard.writeText(full); toast('Copied'); }; });
     diagBusy = false;
   })();
