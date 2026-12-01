@@ -88,8 +88,8 @@ async function backend() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1100, height: 720, minWidth: 800, minHeight: 560,
-    backgroundColor: '#121212', title: 'Moxilist',
+    width: 1280, height: 800, minWidth: 800, minHeight: 560,
+    backgroundColor: '#09090b', title: 'Moxilist',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   Menu.setApplicationMenu(null);
