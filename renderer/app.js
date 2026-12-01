@@ -28,6 +28,7 @@ const IC = {
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="5" y2="6"/><line x1="3" y1="12" x2="5" y2="12"/><line x1="3" y1="18" x2="5" y2="18"/></svg>',
   compass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polygon points="16 8 14 14 8 16 10 10 16 8"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  eq: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="4" x2="5" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="19" y1="4" x2="19" y2="20"/><circle cx="5" cy="14" r="2.2" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><circle cx="19" cy="15" r="2.2" fill="currentColor"/></svg>',
   crown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>',
   user: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4.2"/><path d="M4 21a8 8 0 0 1 16 0z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 5 8 12 15 19"/></svg>',
@@ -53,6 +54,9 @@ async function load() {
 }
 let saveT;
 function save() { clearTimeout(saveT); saveT = setTimeout(() => window.api.storeSet(data), 400); if (typeof renderSide === 'function' && document.getElementById('sidepl')) renderSide(); }
+function saveNow() { clearTimeout(saveT); window.api.storeSet(data); if (typeof renderSide === 'function' && document.getElementById('sidepl')) renderSide(); }
+window.addEventListener('pagehide', () => window.api.storeSet(data));
+document.addEventListener('visibilitychange', () => { if (document.hidden) window.api.storeSet(data); });
 const S = () => data.settings;
 
 function applyTheme(accentOverride) {
@@ -111,6 +115,8 @@ function renderQueue() {
 
 let playToken = 0;
 let crossToken = -1, loadingFlow = false, useDirect = false;
+// loading state: a spinning ring around the play/pause buttons instead of a text message
+function setLoading(on) { loadingFlow = on; ['play', 'fplay'].forEach((id) => $(id).classList.toggle('loading', on)); }
 function ghostOut(secs) {
   if (audio.paused || !audio.src || !audio.currentTime) return;
   const g = new Audio(audio.src); g.currentTime = audio.currentTime; g.volume = audio.volume;
@@ -125,14 +131,15 @@ function discordUpdate(s) {
 async function playAt(i, cross) {
   if (i < 0 || i >= queue.length) return;
   if (cross && S().fade) ghostOut(Math.min(S().fade, 12));
-  const token = ++playToken; loadingFlow = true;
+  const token = ++playToken; setLoading(true);
   idx = i; const s = queue[i]; renderQueue(); updateMeta(s);
-  status('Loading...');
+  // history is written right away (not after playback starts) and saved without the usual delay, so closing the app never loses it
+  if (S().saveHistory) { data.history = [s, ...data.history.filter((x) => x.id !== s.id)].slice(0, 200); saveNow(); }
   let url = data.downloads[s.id];
   if (!url) {
     const r = useDirect ? await window.api.streamDirect(s.id, S().audioQuality === 'low' ? 'low' : 'best') : await window.api.stream(s.id, S().audioQuality === 'low' ? 'low' : 'best');
     if (token !== playToken) return;
-    if (!r.ok) { loadingFlow = false; status(r.error.slice(0, 200)); return; }
+    if (!r.ok) { setLoading(false); status(r.error.slice(0, 200)); return; }
     url = r.data.url;
   }
   ensureGraph(); if (ctx.state === 'suspended') ctx.resume();
@@ -141,20 +148,18 @@ async function playAt(i, cross) {
   const tryPlay = async () => { for (let k = 0; k < 3; k++) { try { await audio.play(); return ''; } catch (e) { if (e.name !== 'AbortError' || token !== playToken) return e.message; await new Promise((r) => setTimeout(r, 300)); } } return 'interrupted 3x'; };
   { const e1 = await tryPlay(); if (token !== playToken) return; if (!e1) { ok = true; status(''); } else perr = 'proxy play: ' + e1; }
   if (!ok && token === playToken) {
-    status('Proxy failed, trying direct stream...');
     const d = await window.api.streamDirect(s.id, QUAL());
     if (token === playToken && d.ok) {
       audio.src = d.data.url;
       { const e2 = await tryPlay(); if (token !== playToken) return; if (!e2) { ok = true; useDirect = true; status(''); } else perr += ' | direct(' + d.data.via + ') play: ' + e2; }
     } else if (!d.ok) perr += ' | direct: ' + d.error;
   }
-  if (token === playToken) loadingFlow = false;
+  if (token === playToken) setLoading(false);
   if (!ok && token === playToken) { status('Could not play this song. See details.'); diagnose(perr); }
   data.stats.plays[s.id] = (data.stats.plays[s.id] || 0) + 1;
   { const days = (data.stats.days = data.stats.days || []); const t = new Date().toDateString(); if (!days.includes(t)) { days.push(t); if (days.length > 400) days.shift(); } }
   s.artist.split(', ').filter(Boolean).forEach((n) => (data.stats.artists[n] = (data.stats.artists[n] || 0) + 1));
   fadeIn(); discordUpdate(s);
-  if (S().saveHistory) { data.history = [s, ...data.history.filter((x) => x.id !== s.id)].slice(0, 200); save(); }
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, artwork: s.thumb ? [{ src: s.thumb }] : [] });
   if (S().lyricsAuto) loadLyrics(s);
   if (S().dynamicColor) dynColor(s.thumb);
@@ -330,6 +335,7 @@ const pages = {
   async home(el) {
     const hr = new Date().getHours(); const greet = hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening';
     el.innerHTML = `<div class="hdr"><h1>${greet}</h1><div class="btns"><div class="sp">${ic('search')}<input id="hsearch" placeholder="Search songs, artists, albums..." autocomplete="off"></div><button class="rb" id="hbell" title="Notifications">${ic('bell')}</button><button class="rb av" id="hprof" title="Account">${ic('user')}</button></div></div>`;
+    const hh = el.querySelector('.hdr h1'); const gt = setInterval(() => { if (current !== 'home' || !hh.isConnected) return clearInterval(gt); const h = new Date().getHours(); hh.textContent = h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening'; }, 60000);
     $('hsearch').onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) { const q = e.target.value; go('search'); $('q').value = q; doSearch(q); } };
     $('hbell').onclick = () => toast('No new notifications');
     $('hprof').onclick = () => modal(`<b>Account</b><div class="row" data-m="in" style="cursor:pointer">Sign in (YouTube Music, beta)</div><div class="row" data-m="set" style="cursor:pointer">Settings</div>`, (b, close) => { b.querySelectorAll('[data-m]').forEach((r) => (r.onclick = () => { close(); go('settings'); })); });
@@ -557,9 +563,22 @@ function renderSettings(el) {
 }
 function renderSettingsKeepScroll() { const c = $('content'), y = c.scrollTop; renderSettings($('page')); c.scrollTop = y; }
 
+// ---------- equalizer panel (player, right side) ----------
+const EQ_BANDS = ['60Hz', '230Hz', '910Hz', '3.6kHz', '14kHz'];
+function renderEq() {
+  const p = $('eqpanel');
+  p.innerHTML = `<div class="eqhead"><b>Equalizer</b><label class="eqsw"><input type="checkbox" id="eqon" ${S().eqOn ? 'checked' : ''}><span></span></label></div>
+    <div class="eqbands ${S().eqOn ? '' : 'off'}">${EQ_BANDS.map((b, i) => `<div class="eqb"><small id="eqv${i}">${S().eq[i] > 0 ? '+' : ''}${S().eq[i]}</small><input type="range" orient="vertical" min="-12" max="12" step="1" data-b="${i}" value="${S().eq[i]}"><span>${b}</span></div>`).join('')}</div>
+    <div class="eqfoot"><button id="eqreset">Reset</button></div>`;
+  $('eqon').onchange = (e) => { S().eqOn = e.target.checked; save(); applyAudio(); p.querySelector('.eqbands').classList.toggle('off', !S().eqOn); };
+  p.querySelectorAll('[data-b]').forEach((r) => (r.oninput = () => { const i = +r.dataset.b; S().eq[i] = +r.value; $('eqv' + i).textContent = (r.value > 0 ? '+' : '') + r.value; save(); applyAudio(); }));
+  $('eqreset').onclick = () => { S().eq = [0, 0, 0, 0, 0]; save(); applyAudio(); renderEq(); };
+}
+$('eqbtn').onclick = (e) => { e.stopPropagation(); const p = $('eqpanel'); if (p.classList.toggle('hidden') === false) renderEq(); };
+document.addEventListener('click', (e) => { const p = $('eqpanel'); if (!p.classList.contains('hidden') && !p.contains(e.target)) p.classList.add('hidden'); });
+
 // ---------- wiring ----------
 document.querySelectorAll('#side [data-page]').forEach((b) => (b.onclick = () => go(b.dataset.page)));
-$('supbtn').onclick = () => { go('settings'); setTimeout(() => { $('content').scrollTop = 99999; }, 150); };
 $('play').onclick = () => { if (loadingFlow) return; if (idx < 0 && queue.length) playAt(0); else (audio.paused ? audio.play() : audio.pause()); };
 $('next').onclick = () => playAt(nextIndex());
 $('prev').onclick = () => (audio.currentTime > 3 ? (audio.currentTime = 0) : playAt(idx - 1));
@@ -600,11 +619,13 @@ function diagnose(extra) {
   (async () => {
     const song = queue[idx] ? queue[idx].title + ' (' + queue[idx].id + ')' : '';
     const pd = queue[idx] ? await window.api.proxyDiag(queue[idx].id) : null;
-    const full = `Moxilist 0.9.0 | ${song}\n${pd && pd.ok ? pd.data : 'no proxy info'}\n${extra || ''}`;
+    const full = `Moxilist 0.9.1 | ${song}\n${pd && pd.ok ? pd.data : 'no proxy info'}\n${extra || ''}`;
     modal(`<b>Playback error</b><pre style="white-space:pre-wrap;user-select:text;font-size:12px;max-width:380px">${esc(full)}</pre><button class="chip on" id="cpy">Copy</button>`, (b) => { b.querySelector('#cpy').onclick = () => { navigator.clipboard.writeText(full); toast('Copied'); }; });
     diagBusy = false;
   })();
 }
+audio.onwaiting = () => { if (!audio.paused || loadingFlow) ['play', 'fplay'].forEach((id) => $(id).classList.add('loading')); };
+audio.onplaying = () => { if (!loadingFlow) ['play', 'fplay'].forEach((id) => $(id).classList.remove('loading')); };
 audio.onerror = () => { if (!loadingFlow) status('Audio error. Try the next song.'); };
 let lastT = 0;
 function fadeIn() { if (!graphReady || !S().fade) return; gain.gain.cancelScheduledValues(0); gain.gain.setValueAtTime(0.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(S().normalize ? 1.4 : 1, ctx.currentTime + Math.min(S().fade, 6)); }
